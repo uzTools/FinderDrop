@@ -486,7 +486,7 @@ static unsigned short rom64_encode(unsigned long addr, Boolean *ok)
  * covered.
  */
 #if FDROP_ROMPLUS
-#define kTrampBytes 28          /* two jmp.l, then what follows */
+#define kTrampBytes 32          /* two jmp.l, then what follows */
 #elif FDROP_PATCH_FW
 #define kTrampBytes 12          /* two jmp.l, and nothing reuses it */
 #else
@@ -497,11 +497,16 @@ static unsigned short rom64_encode(unsigned long addr, Boolean *ok)
 #else
 #define kTrampGM    0
 #endif
-#define kTrampSig   0x46447472L /* 'FDtr' */
+#define kTrampSig   0x46447432L /* 'FDt2': 'FDtr' had no host window, and a
+                                   copy that wrote no kTrampAtWin must not
+                                   reuse a block another copy reads it in */
 #define kTrampAtSig    12       /* where the block keeps kTrampSig, */
 #define kTrampAtSelf   16       /* its own address,                 */
 #define kTrampAtFwNext 20       /* what _FindWindow's jump chains to */
 #define kTrampAtGmNext 24       /* and what _GetMouse's chains to    */
+#define kTrampAtWin    28       /* the copy's host window, 0 when none:
+                                   what the other copies ask whose
+                                   window a point is in (host_part) */
 #define kTrapHWPriv 0xA198      /* an OS trap: the caches */
 #define kTrapUnimpl 0xA89F      /* _Unimplemented */
 #define kTrapOSDispatch 0xA88F  /* implemented only under MultiFinder */
@@ -766,6 +771,7 @@ static void patch_install(void)
         FDROP_GM_OLD = (unsigned long)blob_long(tramp + kTrampAtGmNext);
         tramp_write(tramp, (unsigned long)FDROP_FW);
         tramp_write(tramp + 6, (unsigned long)FDROP_GM);
+        set_blob_long(tramp + kTrampAtWin, FDROP_WIN);
         tramp_flush();
         FDROP_TRAMP = (long)tramp;
         FDROP_ENABLE = 1;
@@ -781,6 +787,7 @@ static void patch_install(void)
     tramp_write(tramp, (unsigned long)FDROP_FW);
     tramp_write(tramp + 6, (unsigned long)FDROP_GM);
     tramp_mark(tramp, FDROP_FW_OLD, FDROP_GM_OLD);
+    set_blob_long(tramp + kTrampAtWin, FDROP_WIN);
     tramp_flush();
     FDROP_TRAMP = (long)tramp;
     t[kTrapIndex(kFindWindow)] = (unsigned long)tramp;
@@ -873,6 +880,7 @@ static void patch_remove(void)
          */
         tramp_write(tramp, FDROP_FW_OLD);
         tramp_write(tramp + 6, FDROP_GM_OLD);
+        set_blob_long(tramp + kTrampAtWin, 0L);
         tramp_flush();
         kept = (Boolean)(multifinder()
                 || t[kTrapIndex(kFindWindow)] != (unsigned long)tramp
@@ -2514,6 +2522,48 @@ static Boolean listed(WindowPeek want)
  */
 enum { kPartNone = 0, kPartContent = 1, kPartFrame = 2 };
 
+#if FDROP_ROMPLUS
+/*
+ * Whether another copy's host window shows its CONTENT at global point
+ * g: a window of another layer in front of this host covers its frame
+ * and title bar too, and this copy cannot see it, so a point on this
+ * host's structure but not in its visRgn may be that window's. Every
+ * copy's trampoline block says which window it serves (kTrampAtWin);
+ * the chain from the trap table is walked as tramp_reusable walks it,
+ * through blocks of ours, and stops at the first that is not.
+ */
+static Boolean other_content(Point g)
+{
+    unsigned long *t = (unsigned long *)FDROP_TOOLTAB;
+    unsigned long  gm;
+    short          k;
+
+    if (t == 0)
+        return false;
+    gm = t[kTrapIndex(kGetMouse)];
+    for (k = 0; k < 16; k++) {
+        unsigned char *b = tramp_at(gm);
+        WindowPeek     o;
+
+        if (b == 0)
+            return false;
+        o = (WindowPeek)blob_long(b + kTrampAtWin);
+        if (b != (unsigned char *)FDROP_TRAMP && o != 0
+            && o != (WindowPeek)FDROP_WIN && o->visible
+            && o->port.visRgn != 0) {
+            Point org = port_origin(&o->port), p;
+
+            p.v = (short)(g.v + org.v);
+            p.h = (short)(g.h + org.h);
+            if (PtInRgn(p, o->port.visRgn))
+                return true;
+        }
+        gm = (unsigned long)blob_long(b + kTrampAtGmNext);
+    }
+    return false;
+}
+#endif
+
 static short host_part(void)
 {
     long       packed = *(long *)kMouseCooked;
@@ -2542,12 +2592,12 @@ static short host_part(void)
         || host->strucRgn == 0 || !PtInRgn(g, host->strucRgn))
         return kPartNone;
     if (host->port.visRgn == 0)
-        return kPartFrame;
+        return other_content(g) ? kPartNone : kPartFrame;
     org = port_origin(&host->port);
     p.v = (short)(g.v + org.v);
     p.h = (short)(g.h + org.h);
     if (!PtInRgn(p, host->port.visRgn))
-        return kPartFrame;
+        return other_content(g) ? kPartNone : kPartFrame;
     DG(kDgOverWay, 2);
     return kPartContent;
 #endif

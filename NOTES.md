@@ -4995,3 +4995,44 @@ Not run: the control panel's title bar (the Control Panel's window,
 the same code), a frame other than the title bar, a third layer's
 window over the host.
 
+## Walks 1 and 2 on the Plus, and two hosts overlapping under MultiFinder
+
+*Walks 1 and 2 run 2026-11-30 on the real Plus from the bench floppy
+`FinderDrop System 6.0.8` (library 2067a89), as `BENCH.md` predicted:
+without MultiFinder the accessory and the Control Panel refused a
+release on the title bar and on the frame and took one in the content;
+under MultiFinder the accessory and the example application did the
+same.*
+
+**Found there:** under MultiFinder, with the application's window over
+part of the accessory's, a file let go where the two overlap was not
+taken by the application. 2067a89 made a point on the host's structure
+but not in its visible region the host's frame, to refuse it; a window
+of another layer in front of the host covers that structure as well,
+and this copy cannot see it. So the accessory's copy refused a release
+that was the application's, whenever it was asked first: the copy
+installed last is asked first, and the run below shows the application
+launched before the accessory was opened.
+
+**The fix:** each copy writes its host window into its trampoline
+block (`kTrampAtWin`, the block four bytes longer and signed `FDt2`
+so that an older copy never reuses one), and a copy that finds a point
+on its own structure but not in its visRgn walks the chain of blocks
+and yields where another copy's window shows its content there
+(`other_content`). A copy of the library before this change keeps its
+own `FDtr` blocks and does not see the others.
+
+Run on an emulated Plus at 1 MB, 6.0.8 under MultiFinder, from the
+bench floppy with the start-up application set to MultiFinder; the
+application launched, its window moved down, the accessory opened from
+the Finder's Apple menu, then `DragMe` let go where the two overlap:
+
+| arrangement | 2067a89 | with the fix |
+|---|---|---|
+| the application opened first, its window in front | nothing taken, `DragMe` stayed | the application: Received: 1 |
+| the accessory opened second and in front | -- | the accessory: Received: 1 |
+| the accessory opened first, the application's window in front | the application: Received: 1 | the application: Received: 1 |
+
+And the title bar under MultiFinder again, with the fix: refused, the
+content taken.
+
