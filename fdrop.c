@@ -329,6 +329,17 @@ enum {
     kDgFlavorSize   = 29,   /* 1000 + the last 'hfs ' flavor's size, or the
                                error */
 
+    /* finder_drag_call, FDROP_DIAG: a call returning to the drag
+       routine's very instructions that the heap or the stack test turned
+       away anyway, and what those tests compared, the last such call */
+    kDgRejHeap      = 8,    /* how many the heap test turned away */
+    kDgRejStack     = 9,    /* and the stack test */
+    kDgRejRet       = 31,   /* its return address, two words */
+    kDgRejA6        = 33,   /* its A6, two words */
+    kDgRejZone      = 35,   /* ApplZone then, two words */
+    kDgRejHeapEnd   = 37,   /* HeapEnd then, shifted right by 4 */
+    kDgRejStack0    = 38,   /* CurStackBase then, shifted right by 4 */
+
     kDgOverWay      = 40,   /* how the pointer was last found over the host
                                window: 1 the window list, 2 the visible
                                region (over_panel) */
@@ -2024,6 +2035,29 @@ static Boolean finder_drag_call(long ret, long a6)
         DGINC(kDgFwOdd);
         return false;
     }
+#if FDROP_DIAG
+    /* The drag routine's own call site, by its bytes, read anywhere in
+       RAM: what the two tests below say about it is the question. */
+    if (ret >= 0x1000L && ret + 4 <= *(long *)0x0108L
+        && blob_long(r - 8) == 0x2F04486FL && blob_long(r - 4) == 0x0006A92CL
+        && blob_long(r) == 0x301F225FL
+        && (r - 8 < heap_start() || r + 4 > heap_end()
+            || a6 < *(long *)kHeapEndAddr
+            || a6 + kDragFrame > *(long *)kCurStackBaseAddr)) {
+        if (r - 8 < heap_start() || r + 4 > heap_end())
+            DGINC(kDgRejHeap);
+        else
+            DGINC(kDgRejStack);
+        DG(kDgRejRet, (short)(ret >> 16));
+        DG(kDgRejRet + 1, (short)ret);
+        DG(kDgRejA6, (short)(a6 >> 16));
+        DG(kDgRejA6 + 1, (short)a6);
+        DG(kDgRejZone, (short)((long)heap_start() >> 16));
+        DG(kDgRejZone + 1, (short)(long)heap_start());
+        DG(kDgRejHeapEnd, (short)(*(long *)kHeapEndAddr >> 4));
+        DG(kDgRejStack0, (short)(*(long *)kCurStackBaseAddr >> 4));
+    }
+#endif
     if (r - 8 < heap_start() || r + 4 > heap_end()) {
         DGINC(kDgFwNotHeap);
         return false;
