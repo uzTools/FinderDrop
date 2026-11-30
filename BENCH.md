@@ -68,11 +68,11 @@ set serves the two machines.
     with `Inside` in it, and `Views` with `Alpha` and `Beta` overlapping
     by half an icon and `Gamma`. The volume is named for its System.
   - `FinderDrop MFS` (400K, MFS): `Alpha`, `Beta`, `Gamma`, `Delta` and
-    `Eps`, for Walk 6. It does not start a machine.
+    `Eps`, for Walk 5. It does not start a machine.
   - `FinderDrop App.bin` and `FinderDrop control panel.bin`, MacBinary,
     for the LC475 and the iMac, which do not need a floppy.
 - [ ] **Unlock the MFS floppy too.** Locked, the Finder dims New Folder
-      on it, which Walk 6 needs; every drop still works.
+      on it, which Walk 5 needs; every drop still works.
 - [ ] **MultiFinder** is on the 4.3, 6.0.3 and 6.0.8 floppies, not
       chosen: Set Startup in the Special menu chooses it, and the floppy
       remembers.
@@ -116,25 +116,26 @@ If a drop is refused that should have been taken, photograph the hex
 words: the fifth is a hundred times the drags recognised plus the step
 it stopped at, and 97 means nothing was selected in that window.
 
-## Walk 1 — the Plus, 6.0.8, no MultiFinder
+## Walk 1 — the Plus, 6.0.8 under MultiFinder: two hosts overlapping
 
-Start from `FinderDrop System 6.0.8`.
+Walks 1 and 2 of the earlier plan are run (`NOTES.md`, "Walks 1 and 2
+on the Plus"); what they found is this one. Write the floppies again
+first: a copy older than 2026-11-30 drops a file let go where the
+application's window covers the accessory's. Start from `FinderDrop
+System 6.0.8`; choose MultiFinder with Set Startup and restart, and
+the floppy keeps it for Walk 5.
 
-- [ ] **T1 and T2 on the accessory.** Then let go once on its frame,
-      the thin edge below the content: nothing listed, `Alpha` back.
-- [ ] **T1 and T2 on the Control Panel**, with FinderDrop selected in
-      it.
-- [ ] **Choose MultiFinder** with Set Startup in the Special menu, and
-      restart: the floppy keeps it for Walk 2 and for Walk 6.
+- [ ] **The application first.** Launch `FinderDrop App`, move its
+      window down so that its top half is free, switch to the Finder
+      and choose FinderDrop from the Apple menu. Click the application's
+      window so that it covers part of the accessory's. Drag `DragMe`
+      and let go where the two overlap. Expect the APPLICATION to list
+      it, and the accessory nothing.
+- [ ] **Then the accessory in front:** click it, and let go where the
+      two overlap again. Expect the ACCESSORY to list it.
+- [ ] **T1 on the accessory** where nothing covers it: nothing listed.
 
-## Walk 2 — the Plus, 6.0.8, MultiFinder
-
-- [ ] **T1 and T2 on the accessory.**
-- [ ] **Launch `FinderDrop App`,** switch back to the Finder, **T1 and
-      T2 on the application's window.** (Without MultiFinder, launching
-      it quits the Finder, and there is nothing to drag from.)
-
-## Walk 3 — the Plus, 6.0.3
+## Walk 2 — the Plus, 6.0.3
 
 Start from `FinderDrop System 6.0.3`.
 
@@ -143,23 +144,23 @@ Start from `FinderDrop System 6.0.3`.
 - [ ] **Choose MultiFinder** with Set Startup, restart, and **V1 to V3**
       again.
 
-## Walk 4 — the Plus, 4.3
+## Walk 3 — the Plus, 4.3
 
-Start from `FinderDrop System 4.3`: as Walk 3.
+Start from `FinderDrop System 4.3`: as Walk 2.
 
 - [ ] **V1 to V8.**
 - [ ] **T1 on the accessory.**
 - [ ] **Choose MultiFinder** with Set Startup, restart, and **V1 to V3**
       again.
 
-## Walk 5 — the Plus, 4.1
+## Walk 4 — the Plus, 4.1
 
 Start from `FinderDrop System 4.1`, which has no MultiFinder.
 
 - [ ] **V1 to V8.**
 - [ ] **T1 on the accessory.**
 
-## Walk 6 — the SE/30, 6.0.8 with MultiFinder, and an MFS floppy
+## Walk 5 — the SE/30, 6.0.8 with MultiFinder, and an MFS floppy
 
 Start from the `FinderDrop System 6.0.8` floppy Walk 1 set to
 MultiFinder, and choose FinderDrop from the Apple menu. An MFS volume
@@ -195,7 +196,7 @@ is not a result; a refusal of a drop is.
       desktop first, while the startup disk is in. Expect two lines:
       the startup disk's in directory 2, the floppy's in directory 0.
 
-## Walk 7 — the LC475, 7.6.1, the Drag Manager
+## Walk 6 — the LC475, 7.6.1, the Drag Manager
 
 The library patches nothing here. Decode `FinderDrop App.bin` and
 `FinderDrop control panel.bin` with StuffIt Expander, the control panel
@@ -207,9 +208,9 @@ into the Control Panels folder. Expect each window's first line to read
       going back.
 - [ ] **The control panel: the same two.**
 
-## Walk 8 — the iMac G3, Mac OS 9
+## Walk 7 — the iMac G3, Mac OS 9
 
-- [ ] **As Walk 7.** This is the 68K code under the PowerPC's emulator,
+- [ ] **As Walk 6.** This is the 68K code under the PowerPC's emulator,
       which only an emulated machine has run.
 
 ## If one is ever to hand
