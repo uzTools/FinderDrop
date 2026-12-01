@@ -129,7 +129,9 @@ then the accessory's, and going back to the Finder, the next drag was
 recognised and taken (0069). The same sequence again the next day, from
 a floppy at 5dcd50e, worked the first time; so did six emulated runs,
 at full speed and at the Plus's own (`NOTES.md`, "Walks 1 and 2 on the
-Plus"). Not known: what state the first run was in.
+Plus"), and so did the floppy rebuilt at 321a89e, the build that had
+failed, on the Plus again: so not the diagnostic added between them.
+Not known: what state the first run was in.
 
 5dcd50e records, in a diagnostic build, a call returning to the drag
 routine's own instructions that the heap or the stack test turned
