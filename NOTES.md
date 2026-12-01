@@ -5047,3 +5047,14 @@ the accessory's; the accessory's title bar refused. As predicted (the
 entry above). The first drag after the start was recognised this time
 (`OPEN_ITEMS.md` item 5).
 
+## The Drag Manager walk on the LC475
+
+*Run 2026-11-30 on the real LC475 under System 7.6.1, the example
+application and control panel decoded from the bench folder's
+MacBinary files, library 2067a89.* Both took a file let go in their
+content ("Through the Drag Manager", one line) and refused one let go
+on their title bar, the icon going back. As predicted. The example
+application's Apple menu there has no "About" item, and the submenus of
+Apple Menu Options show no arrows in it: the example application's, not
+the library's.
+

@@ -177,21 +177,14 @@ is not a result; a refusal of a drop is.
       desktop first, while the startup disk is in. Expect two lines:
       the startup disk's in directory 2, the floppy's in directory 0.
 
-## Walk 5 — the LC475, 7.6.1, the Drag Manager
+## Walk 5 — the iMac G3, Mac OS 9
 
-The library patches nothing here. Decode `FinderDrop App.bin` and
-`FinderDrop control panel.bin` with StuffIt Expander, the control panel
-into the Control Panels folder. Expect each window's first line to read
-"Through the Drag Manager."
-
-- [ ] **The application: a file into its content, then one let go on
-      its title bar.** Expect one line; then nothing more, and the icon
-      going back.
-- [ ] **The control panel: the same two.**
-
-## Walk 6 — the iMac G3, Mac OS 9
-
-- [ ] **As Walk 5.** This is the 68K code under the PowerPC's emulator,
+- [ ] **Decode `FinderDrop App.bin` and `FinderDrop control panel.bin`
+      with StuffIt Expander, the control panel into the Control Panels
+      folder. For each: a file into its content, then one let go on its
+      title bar.** Expect one line, "Through the Drag Manager" above it;
+      then nothing more, and the icon going back. This is the 68K code
+      under the PowerPC's emulator,
       which only an emulated machine has run.
 
 ## If one is ever to hand
