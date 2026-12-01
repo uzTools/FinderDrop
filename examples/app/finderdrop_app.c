@@ -297,7 +297,7 @@ static void line_at(short row, const unsigned char *s)
 
 #if FDROP_DIAG
 /*
- * The debugging view: the library's own words, in hex, fourteen to a
+ * The debugging view: the library's own words, in hex, twelve to a
  * line.  fdrop.h and fdrop.c say what each one holds.  Some change every
  * time anything asks where the mouse is, so it is redrawn on its own as
  * the accessory's is, each line over the last in srcCopy and only the
@@ -320,7 +320,7 @@ static void draw_diag(void)
     fdrop_diag(gDiag);
     s[0] = 0;
     for (i = 0; i <= FDROP_DIAG_WORDS; i++) {
-        if (i == FDROP_DIAG_WORDS || (i > 0 && i % 14 == 0)) {
+        if (i == FDROP_DIAG_WORDS || (i > 0 && i % 12 == 0)) {
             line_at(row, s);
             GetPen(&pen);
             SetRect(&r, pen.h, (short)(pen.v - LINE_H + 2), WIN_W,

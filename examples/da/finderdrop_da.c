@@ -306,7 +306,7 @@ static void line_at(short row, const unsigned char *s)
 
 #if FDROP_DIAG
 /*
- * The debugging view: the library's own words, in hex, fourteen to a
+ * The debugging view: the library's own words, in hex, twelve to a
  * line.  fdrop.h and fdrop.c say what each one holds.  Some change every
  * time the idle Finder asks where the mouse is, so this is redrawn on
  * its own: each line is drawn over the last in srcCopy and only the rest
@@ -325,7 +325,7 @@ static void draw_diag(DAState *x)
     fdrop_diag(x->diag);
     s[0] = 0;
     for (i = 0; i <= FDROP_DIAG_WORDS; i++) {
-        if (i == FDROP_DIAG_WORDS || (i > 0 && i % 14 == 0)) {
+        if (i == FDROP_DIAG_WORDS || (i > 0 && i % 12 == 0)) {
             line_at(row, s);
             GetPen(&pen);
             SetRect(&r, pen.h, (short)(pen.v - LINE_H + 2), WIN_W,
