@@ -135,6 +135,11 @@ the floppy keeps it for Walk 5.
       two overlap again. Expect the ACCESSORY to list it.
 - [ ] **T1 on the accessory** where nothing covers it: nothing listed.
 
+If a drop onto the accessory is refused that should have been taken,
+photograph its window before anything else: `OPEN_ITEMS.md` item 5 is
+an intermittent case of exactly this, and the second line's words 6
+and 7 and the fourth line's first eight say why.
+
 ## Walk 2 — the Plus, 6.0.3
 
 Start from `FinderDrop System 6.0.3`.

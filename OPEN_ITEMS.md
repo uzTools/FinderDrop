@@ -16,9 +16,9 @@ What is open is of three kinds, and they are kept apart:
   the code is there and has run under emulation, or is the same code a
   run has reached; what is missing is a manual test on hardware this
   bench has not got.
-- **Part 2, a known bug** (item 4): it misbehaves on a real machine, and
-  the cause is understood but not fixed.
-- **Part 3, still to build** (item 5): features, ranked, with the
+- **Part 2, known bugs** (items 4 and 5): each misbehaves on a real
+  machine; the cause of item 4 is understood, that of item 5 is not.
+- **Part 3, still to build** (item 6): features, ranked, with the
   releases they are planned for.
 
 ---
@@ -69,7 +69,7 @@ run: the 64K ROM takes the same path.
 second floppy drive and an MFS floppy ejected with Command-E: a file
 off it, and the disk's own icon.
 
-# Part 2. A known bug
+# Part 2. Known bugs
 
 ## 4. Two quick drops in succession open the file
 
@@ -115,9 +115,36 @@ It is kept as a known limit of the library.
 under the single Finder and MultiFinder and on Finder 5.4, then on a
 real Plus.
 
+## 5. An accessory in an application's layer once recognised no drag
+
+On the real Plus under 6.0.8's MultiFinder, from the bench floppy at
+321a89e: the example application launched, the example accessory
+opened from the APPLICATION's Apple menu (so into its layer), both
+windows moved, the Finder's window clicked, a file dragged onto the
+accessory: refused, twice. The accessory's fifth diagnostic word read
+0000, no Finder drag recognised, and its counters had the drag's
+`_FindWindow` calls turned away before the call-site test (`kDgFwNotSite`
+1 and 2, `kDgFwSiteDist` 0). Clicking the application's window and
+then the accessory's, and going back to the Finder, the next drag was
+recognised and taken (0069). The same sequence again the next day, from
+a floppy at 5dcd50e, worked the first time; so did six emulated runs,
+at full speed and at the Plus's own (`NOTES.md`, "Walks 1 and 2 on the
+Plus"). Not known: what state the first run was in.
+
+5dcd50e records, in a diagnostic build, a call returning to the drag
+routine's own instructions that the heap or the stack test turned
+away, and what those tests compared (`kDgRejHeap` and `kDgRejStack`,
+the second line's words 6 and 7 in the example accessory, then the
+return address, A6, ApplZone, HeapEnd and CurStackBase on the fourth
+line's first eight words).
+
+**What closes it:** a photograph of those words when it happens again,
+then the test that turned the drag away made to hold under MultiFinder
+in that state.
+
 # Part 3. Still to build
 
-## 5. The rest of the Drag Manager, 0.2 and after, ranked by how feasible it is
+## 6. The rest of the Drag Manager, 0.2 and after, ranked by how feasible it is
 
 FinderDrop takes files dropped from the Finder, by the Drag Manager
 where there is one (and highlights the window while a drag is over it,
