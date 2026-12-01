@@ -5036,3 +5036,14 @@ the Finder's Apple menu, then `DragMe` let go where the two overlap:
 And the title bar under MultiFinder again, with the fix: refused, the
 content taken.
 
+## The overlap walk on the Plus
+
+*Run 2026-12-01 on the real Plus at 1 MB, 6.0.8 under MultiFinder, from
+the bench floppy at 5dcd50e.* The application launched first, the
+accessory opened from its Apple menu, the two windows overlapping: a
+file let go where the application's window covers the accessory's was
+the application's, and where the accessory's covers the application's
+the accessory's; the accessory's title bar refused. As predicted (the
+entry above). The first drag after the start was recognised this time
+(`OPEN_ITEMS.md` item 5).
+
