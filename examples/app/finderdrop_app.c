@@ -295,6 +295,71 @@ static void line_at(short row, const unsigned char *s)
     DrawString(s);
 }
 
+#if FDROP_DIAG
+/*
+ * The debugging view: the library's own words, in hex, fourteen to a
+ * line.  fdrop.h and fdrop.c say what each one holds.  Some change every
+ * time anything asks where the mouse is, so it is redrawn on its own as
+ * the accessory's is, each line over the last in srcCopy and only the
+ * rest of its row erased: from the event loop once a second when a word
+ * has changed, so that a photograph of the window is never of words the
+ * library no longer holds.
+ */
+static short gDiag[FDROP_DIAG_WORDS];
+
+static void draw_diag(void)
+{
+    unsigned char s[LINE_BYTES];
+    short i, row = (short)(2 + kShown);
+    Point pen;
+    Rect r;
+
+    TextFont(3);
+    TextSize(9);
+    TextMode(srcCopy);
+    fdrop_diag(gDiag);
+    s[0] = 0;
+    for (i = 0; i <= FDROP_DIAG_WORDS; i++) {
+        if (i == FDROP_DIAG_WORDS || (i > 0 && i % 14 == 0)) {
+            line_at(row, s);
+            GetPen(&pen);
+            SetRect(&r, pen.h, (short)(pen.v - LINE_H + 2), WIN_W,
+                    (short)(pen.v + 2));
+            EraseRect(&r);
+            row++;
+            s[0] = 0;
+            if (i == FDROP_DIAG_WORDS)
+                break;
+        }
+        put_hex(s, (unsigned short)gDiag[i]);
+        put_c(s, ' ');
+    }
+    TextMode(srcOr);
+}
+
+/* Once a second at most: redrawn if any word moved since it was drawn. */
+static void refresh_diag(void)
+{
+    static long last;
+    short now[FDROP_DIAG_WORDS], i;
+    GrafPtr save;
+
+    if (TickCount() - last < 60L)
+        return;
+    last = TickCount();
+    fdrop_diag(now);
+    for (i = 0; i < FDROP_DIAG_WORDS; i++)
+        if (now[i] != gDiag[i])
+            break;
+    if (i == FDROP_DIAG_WORDS)
+        return;
+    GetPort(&save);
+    SetPort(gWin);
+    draw_diag();
+    SetPort(save);
+}
+#endif
+
 static void draw(void)
 {
     unsigned char s[LINE_BYTES];
@@ -328,24 +393,7 @@ static void draw(void)
     }
 
 #if FDROP_DIAG
-    {
-        /* The debugging view: the library's own words, in hex, fourteen
-         * to a line.  fdrop.h and fdrop.c say what each one holds. */
-        short diag[FDROP_DIAG_WORDS];
-
-        row = (short)(2 + kShown);
-        fdrop_diag(diag);
-        s[0] = 0;
-        for (i = 0; i < FDROP_DIAG_WORDS; i++) {
-            if (i > 0 && i % 14 == 0) {
-                line_at(row++, s);
-                s[0] = 0;
-            }
-            put_hex(s, (unsigned short)diag[i]);
-            put_c(s, ' ');
-        }
-        line_at(row, s);
-    }
+    draw_diag();
 #endif
 
     /* One black square per item along the bottom, so a test harness can
@@ -476,6 +524,9 @@ int main(void)
          * not, so a drop is taken while the Finder is in front. */
         fdrop_idle();
         take_drops();
+#if FDROP_DIAG
+        refresh_diag();
+#endif
     }
 
     fdrop_remove(gWin);                 /* before the code goes away */
