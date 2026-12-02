@@ -83,7 +83,7 @@
 #define WIN_L  60
 #define WIN_T  60
 #define WIN_W  360
-#define WIN_H  236
+#define WIN_H  248
 #define LINE_H 11              /* Geneva 9 */
 #define SQ     12              /* the squares along the bottom */
 #define LINE_BYTES 96          /* one line of text, its length byte too */

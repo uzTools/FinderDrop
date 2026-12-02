@@ -386,7 +386,18 @@ enum {
                                returning to the drag routine's call site
                                during it (by its bytes, anywhere), and
                                SEQ*100+STEP; to 89 */
-    kDgPressWords   = 3
+    kDgPressWords   = 3,
+
+    /* watch_install: a VBL task in the system heap that looks at the
+       two table entries every tick, whichever layer is current, which
+       fdrop_idle cannot.  Copied out of its block by fdrop_diag */
+    kDgWatchAt      = 90,   /* the block, two words */
+    kDgWatchBad     = 92,   /* ticks the entries did not lead to the block */
+    kDgWatchTicks   = 93,   /* ticks watched */
+    kDgWatchFinder  = 94,   /* of them, ticks with the Finder current */
+    kDgWatchFw      = 95,   /* at the last bad tick: _FindWindow's entry, */
+    kDgWatchGm      = 97,   /*   _GetMouse's, */
+    kDgWatchName    = 99    /*   and CurApName's first four bytes; to 100 */
 };
 
 #if FDROP_DIAG
@@ -672,6 +683,92 @@ static unsigned char *tramp_reusable(unsigned long gm)
  *
  * FDROP_ENABLE is set last, once the patches can run.
  */
+#if FDROP_SENDER && FDROP_DIAG && FDROP_ROMPLUS
+/*
+ * The watch's block: a VBLTask, then what it compares and keeps, then
+ * its code, assembled from the instructions beside each line and
+ * written as words so that nothing here is data.  A0 is the task on
+ * entry from the 128K ROM on.
+ */
+enum {
+    kWatchFwAt = 14, kWatchGmAt = 18, kWatchFwWant = 22, kWatchGmWant = 26,
+    kWatchBad = 30, kWatchFw = 32, kWatchGm = 36, kWatchName = 40,
+    kWatchTicks = 44, kWatchFinder = 46, kWatchCode = 48,
+    kWatchBytes = kWatchCode + 70
+};
+
+static unsigned char *watch_block(void)
+{
+    return (unsigned char *)(((long)(unsigned short)FDROP_DG[kDgWatchAt] << 16)
+                             | (long)(unsigned short)FDROP_DG[kDgWatchAt + 1]);
+}
+
+static void watch_install(unsigned long *t, unsigned char *tramp)
+{
+    unsigned char  *b;
+    unsigned short *c;
+    VBLTask        *v;
+
+    if (watch_block() != 0)
+        return;
+    b = (unsigned char *)NewPtrSysClear(kWatchBytes);
+    if (b == 0)
+        return;
+    set_blob_long(b + kWatchFwAt, (long)&t[kTrapIndex(kFindWindow)]);
+    set_blob_long(b + kWatchGmAt, (long)&t[kTrapIndex(kGetMouse)]);
+    set_blob_long(b + kWatchFwWant, (long)tramp);
+    set_blob_long(b + kWatchGmWant, (long)tramp + 6L);
+    c = (unsigned short *)(b + kWatchCode);
+    c[0] = 0x317C; c[1] = 0x0001; c[2] = 0x000A;   /* move.w #1,10(a0) */
+    c[3] = 0x5268; c[4] = 0x002C;                  /* addq.w #1,44(a0) */
+    c[5] = 0x0CB8; c[6] = 0x0646; c[7] = 0x696E;   /* cmpi.l #"\pFin", */
+    c[8] = 0x0910;                                 /*   CurApName */
+    c[9] = 0x6604;                                 /* bne.s +4 */
+    c[10] = 0x5268; c[11] = 0x002E;                /* addq.w #1,46(a0) */
+    c[12] = 0x2268; c[13] = 0x000E;                /* movea.l 14(a0),a1 */
+    c[14] = 0x2011;                                /* move.l (a1),d0 */
+    c[15] = 0x2268; c[16] = 0x0012;                /* movea.l 18(a0),a1 */
+    c[17] = 0x2211;                                /* move.l (a1),d1 */
+    c[18] = 0xB0A8; c[19] = 0x0016;                /* cmp.l 22(a0),d0 */
+    c[20] = 0x6608;                                /* bne.s bad */
+    c[21] = 0xB2A8; c[22] = 0x001A;                /* cmp.l 26(a0),d1 */
+    c[23] = 0x6602;                                /* bne.s bad */
+    c[24] = 0x4E75;                                /* rts */
+    c[25] = 0x5268; c[26] = 0x001E;                /* bad: addq.w #1,30(a0) */
+    c[27] = 0x2140; c[28] = 0x0020;                /* move.l d0,32(a0) */
+    c[29] = 0x2141; c[30] = 0x0024;                /* move.l d1,36(a0) */
+    c[31] = 0x2178; c[32] = 0x0910; c[33] = 0x0028; /* move.l CurApName,40(a0) */
+    c[34] = 0x4E75;                                /* rts */
+    tramp_flush();
+    v = (VBLTask *)b;
+    v->qType = vType;
+    v->vblAddr = (ProcPtr)(b + kWatchCode);
+    v->vblCount = 1;
+    v->vblPhase = 0;
+    if (VInstall(v) != noErr) {
+        DisposePtr((Ptr)b);
+        return;
+    }
+    DG(kDgWatchAt, (short)((long)b >> 16));
+    DG(kDgWatchAt + 1, (short)(long)b);
+}
+
+static void watch_remove(void)
+{
+    unsigned char *b = watch_block();
+
+    if (b == 0)
+        return;
+    (void)VRemove((VBLTaskPtr)b);
+    DisposePtr((Ptr)b);
+    DG(kDgWatchAt, 0);
+    DG(kDgWatchAt + 1, 0);
+}
+#else
+#define watch_install(t, tramp) ((void)0)
+#define watch_remove()          ((void)0)
+#endif
+
 static void patch_install(void)
 {
     unsigned long *t;
@@ -804,6 +901,7 @@ static void patch_install(void)
         tramp_flush();
         FDROP_TRAMP = (long)tramp;
         FDROP_ENABLE = 1;
+        watch_install(t, tramp);
         return;
     }
     tramp = (unsigned char *)NewPtrSys(kTrampBytes);
@@ -822,6 +920,7 @@ static void patch_install(void)
     t[kTrapIndex(kFindWindow)] = (unsigned long)tramp;
     t[kTrapIndex(kGetMouse)] = (unsigned long)(tramp + 6);
     FDROP_ENABLE = 1;
+    watch_install(t, tramp);
 #endif  /* FDROP_ROMPLUS */
 }
 
@@ -859,6 +958,7 @@ static void patch_remove(void)
     Boolean        kept = false;
 
     FDROP_ENABLE = 0;
+    watch_remove();
 #if FDROP_ROM_ROUTE
     FDROP_ROMDRAG = 0L;
 #if FDROP_ROMPLUS && FDROP_FINDER5
@@ -3785,6 +3885,20 @@ void fdrop_diag(short *out)
     {
         short k;
 
+#if FDROP_SENDER && FDROP_ROMPLUS
+        unsigned char *b = watch_block();
+
+        if (b != 0) {
+            DG(kDgWatchBad, rec_word(b + kWatchBad));
+            DG(kDgWatchTicks, rec_word(b + kWatchTicks));
+            DG(kDgWatchFinder, rec_word(b + kWatchFinder));
+            for (k = 0; k < 2; k++) {
+                DG(kDgWatchFw + k, rec_word(b + kWatchFw + 2 * k));
+                DG(kDgWatchGm + k, rec_word(b + kWatchGm + 2 * k));
+                DG(kDgWatchName + k, rec_word(b + kWatchName + 2 * k));
+            }
+        }
+#endif
         for (k = 0; k < kDgWords; k++)
             out[11 + k] = FDROP_DG[k];
     }

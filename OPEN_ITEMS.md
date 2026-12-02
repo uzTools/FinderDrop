@@ -139,10 +139,25 @@ its calls returning to the drag routine and the fifth word at its end,
 and counts the times the host found the trap table's two entries not
 leading to its block (`fdrop.c`, `kDgPresses`, `kDgTrapMoved`).
 
+A VBL task in the system heap now also looks at the two entries every
+tick, whichever layer is current (`kDgWatchBad` and after).
+
+On the Plus at 9c2cf12, 6.0.3 under MultiFinder (launch the
+application, drag its window aside, click the Finder's window, drag
+DragTwo from the desktop onto it): no `_FindWindow` call returned to
+the drag routine during any of the last four presses, none was turned
+away by the heap or stack test, and the Finder's own `_GetMouse` came
+through the patch once in the session. So the Finder's drag never
+reached the patches. The same steps in the emulator were taken, every
+time.
+
 In the example hosts, twelve words a line: `kDgRejHeap` and
 `kDgRejStack` are line 2 words 8 and 9; `kDgTrapMoved` line 8 word 3,
 what the entry held words 4 and 5; the presses line 8 words 6 to 12 and
-line 9.
+line 9 words 1 to 5; the watch, line 9 words 8 (bad ticks), 9 (ticks),
+10 (ticks with the Finder current), 11 and 12 (`_FindWindow`'s entry
+at the last bad tick), line 10 words 1 and 2 (`_GetMouse`'s) and 3 and
+4 (CurApName's first bytes).
 
 **What closes it:** a photograph of those words when it happens again,
 then the test that turned the drag away made to hold in that state.
