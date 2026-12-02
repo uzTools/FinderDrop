@@ -367,8 +367,26 @@ enum {
     kDgDragTheRgn   = 56,   /* _DragTheRgn's address, two words */
     kDgTrampSys     = 58,   /* 64K ROM: where each heap offered a */
     kDgTrampApp     = 59,   /*   trampoline, shifted right by 4 */
-    kDgSites        = 60    /* fdrop_dg_site: four _GetMouse call sites,
+    kDgSites        = 60,   /* fdrop_dg_site: four _GetMouse call sites,
                                three words each, to 71 */
+
+    /* fdrop_dg_site: the last four button presses, so that a drag the
+       sender never recognised can be read apart from the ones it did.
+       A press is a new MBTicks with the button down, seen at a _GetMouse
+       through the patch; slot 0 is the press now, updated on every one */
+    kDgPressTicks   = 72,   /* the press now: its MBTicks, two words */
+    kDgPressFw0     = 74,   /* kDgFwEntries when it began */
+    kDgTrapMoved    = 75,   /* fdrop_idle: times the table's _FindWindow
+                               or _GetMouse entry was found not this
+                               block's */
+    kDgTrapWas      = 76,   /*   and what it held, two words (_FindWindow's
+                               if that one moved, else _GetMouse's) */
+    kDgPresses      = 78,   /* four slots of three words, newest first:
+                               _FindWindow entries during the press, calls
+                               returning to the drag routine's call site
+                               during it (by its bytes, anywhere), and
+                               SEQ*100+STEP; to 89 */
+    kDgPressWords   = 3
 };
 
 #if FDROP_DIAG
@@ -2036,9 +2054,15 @@ static Boolean finder_drag_call(long ret, long a6)
         return false;
     }
 #if FDROP_DIAG
+    if (ret >= 0x1000L && ret + 4 <= *(long *)0x010CL
+        && blob_long(r - 8) == 0x2F04486FL && blob_long(r - 4) == 0x0006A92CL
+        && blob_long(r) == 0x301F225FL)
+        DGINC(kDgPresses + 1);          /* the press now: a drag-site call */
     /* The drag routine's own call site, by its bytes, read anywhere in
-       RAM: what the two tests below say about it is the question. */
-    if (ret >= 0x1000L && ret + 4 <= *(long *)0x0108L
+       RAM below BufPtr: what the two tests below say about it is the
+       question.  Not MemTop: MultiFinder sets that to the current
+       layer's, and the Finder's code is above it (NOTES.md). */
+    if (ret >= 0x1000L && ret + 4 <= *(long *)0x010CL
         && blob_long(r - 8) == 0x2F04486FL && blob_long(r - 4) == 0x0006A92CL
         && blob_long(r) == 0x301F225FL
         && (r - 8 < heap_start() || r + 4 > heap_end()
@@ -2654,6 +2678,23 @@ void fdrop_dg_site(long ret);
 void fdrop_dg_site(long ret)
 {
     short i;
+    long  mb = *(long *)kMBTicksAddr;
+    long  was = ((long)(unsigned short)FDROP_DG[kDgPressTicks] << 16)
+                | (long)(unsigned short)FDROP_DG[kDgPressTicks + 1];
+
+    if (mb != was && (*(unsigned char *)kMBStateAddr & kButtonUp) == 0) {
+        /* A new press: the older slots move down one, slot 0 restarts. */
+        for (i = 4 * kDgPressWords - 1; i >= kDgPressWords; i--)
+            FDROP_DG[kDgPresses + i] = FDROP_DG[kDgPresses + i - kDgPressWords];
+        FDROP_DG[kDgPresses + 1] = 0;
+        DG(kDgPressTicks, (short)((mb >> 16) & 0xFFFFL));
+        DG(kDgPressTicks + 1, (short)(mb & 0xFFFFL));
+        DG(kDgPressFw0, FDROP_DG[kDgFwEntries]);
+    }
+    DG(kDgPresses, (short)(FDROP_DG[kDgFwEntries] - FDROP_DG[kDgPressFw0]));
+#if FDROP_SENDER
+    DG(kDgPresses + 2, (short)(FDROP_SEQ * 100 + FDROP_STEP));
+#endif
 
     for (i = 0; i < 4; i++) {
         short *slot = &FDROP_DG[kDgSites + 3 * i];
@@ -3784,6 +3825,26 @@ void fdrop_diag(short *out)
  */
 void fdrop_idle(void)
 {
+#if FDROP_SENDER && FDROP_DIAG && FDROP_ROMPLUS
+    /* Whether the two table entries still lead to this block.  Another
+       patch on top is in front of it legitimately; what is wanted is
+       whether a drag the sender never saw had them anywhere else. */
+    if (FDROP_ENABLE && FDROP_TRAMP != 0L && FDROP_TOOLTAB != 0L
+        && FDROP_TOOLTAB != kToolTableRom64) {
+        unsigned long *t = (unsigned long *)FDROP_TOOLTAB;
+        unsigned long  fw = t[kTrapIndex(kFindWindow)];
+        unsigned long  gm = t[kTrapIndex(kGetMouse)];
+
+        if (fw != (unsigned long)FDROP_TRAMP
+            || gm != (unsigned long)FDROP_TRAMP + 6UL) {
+            unsigned long v = fw != (unsigned long)FDROP_TRAMP ? fw : gm;
+
+            DGINC(kDgTrapMoved);
+            DG(kDgTrapWas, (short)(v >> 16));
+            DG(kDgTrapWas + 1, (short)v);
+        }
+    }
+#endif
 #if FDROP_SENDER
     if (FDROP_PEND > 0) {
         short at = drops_queued();

@@ -76,7 +76,7 @@
 #define WIN_L   40
 #define WIN_T   60
 #define WIN_W   368
-#define WIN_H   220
+#define WIN_H   236
 #define LINE_H  11              /* Geneva 9 */
 #define SQ      12              /* the squares along the bottom */
 

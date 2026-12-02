@@ -115,34 +115,37 @@ It is kept as a known limit of the library.
 under the single Finder and MultiFinder and on Finder 5.4, then on a
 real Plus.
 
-## 5. An accessory in an application's layer once recognised no drag
+## 5. Under MultiFinder, a Finder drag is now and then never recognised
 
-On the real Plus under 6.0.8's MultiFinder, from the bench floppy at
-321a89e: the example application launched, the example accessory
-opened from the APPLICATION's Apple menu (so into its layer), both
-windows moved, the Finder's window clicked, a file dragged onto the
-accessory: refused, twice. The accessory's fifth diagnostic word read
-0000, no Finder drag recognised, and its counters had the drag's
-`_FindWindow` calls turned away before the call-site test (`kDgFwNotSite`
-1 and 2, `kDgFwSiteDist` 0). Clicking the application's window and
-then the accessory's, and going back to the Finder, the next drag was
-recognised and taken (0069). The same sequence again the next day, from
-a floppy at 5dcd50e, worked the first time; so did six emulated runs,
-at full speed and at the Plus's own (`NOTES.md`, "Walks 1 and 2 on the
-Plus"), and so did the floppy rebuilt at 321a89e, the build that had
-failed, on the Plus again: so not the diagnostic added between them.
-Not known: what state the first run was in.
+On the real Plus under MultiFinder, a drag the Finder made (its outline
+followed the pointer) went back to where it started, and no route
+recognised it: the fifth diagnostic word did not move. Seen three
+times: 6.0.8, from the bench floppy at 321a89e, onto the example
+accessory opened in the application's layer, twice (word 0000, then
+taken after clicking the application's window and the accessory's);
+6.0.3 on 2026-12-01, from a floppy at c8a5d42, DragMe onto the example
+application with the Finder in front, among three drags of DragTwo
+that were taken (word 0131). The same sequences worked the next time
+and in every emulated run, at full speed and at the Plus's own
+(`NOTES.md`, "Walks 1 and 2 on the Plus").
 
-5dcd50e records, in a diagnostic build, a call returning to the drag
-routine's own instructions that the heap or the stack test turned
-away, and what those tests compared (`kDgRejHeap` and `kDgRejStack`,
-the second line's words 6 and 7 in the example accessory, then the
-return address, A6, ApplZone, HeapEnd and CurStackBase on the fourth
-line's first eight words).
+What the photographs could not say: whether the drag routine's
+`_FindWindow` calls reached the patch at all, and which test turned
+them away. The words that should have said (`kDgRejHeap`,
+`kDgRejStack`) were blind under MultiFinder until now (`NOTES.md`,
+"MultiFinder's MemTop"). The diagnostic build now also keeps the last
+four button presses, newest first, each as its `_FindWindow` entries,
+its calls returning to the drag routine and the fifth word at its end,
+and counts the times the host found the trap table's two entries not
+leading to its block (`fdrop.c`, `kDgPresses`, `kDgTrapMoved`).
+
+In the example hosts, twelve words a line: `kDgRejHeap` and
+`kDgRejStack` are line 2 words 8 and 9; `kDgTrapMoved` line 8 word 3,
+what the entry held words 4 and 5; the presses line 8 words 6 to 12 and
+line 9.
 
 **What closes it:** a photograph of those words when it happens again,
-then the test that turned the drag away made to hold under MultiFinder
-in that state.
+then the test that turned the drag away made to hold in that state.
 
 # Part 3. Still to build
 

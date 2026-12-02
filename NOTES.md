@@ -5058,3 +5058,16 @@ application's Apple menu there has no "About" item, and the submenus of
 Apple Menu Options show no arrows in it: the example application's, not
 the library's.
 
+## MultiFinder's MemTop is the current layer's, below the Finder's code
+
+*Measured 2026-12-02 on an emulated Classic at 1 MB under 6.0.8's
+MultiFinder, the example application in front after a drop:* MemTop
+(`$108`) read `$8664C`, BufPtr (`$10C`) `$FA700`, and the Finder's drag
+routine's `_FindWindow` call site, found by its bytes, returned to
+`$DD8CC`. The diagnostic recorder of 5dcd50e read a call site only
+below MemTop, so under MultiFinder it never matched the Finder's
+drag, and `kDgRejHeap`/`kDgRejStack` read 0 whatever the tests did:
+the 0000 in a bench photograph of them proved nothing. Bounded by
+BufPtr now; the same run then counted 57 calls returning to the drag
+routine during a drag that was taken, and 0 during a click.
+
