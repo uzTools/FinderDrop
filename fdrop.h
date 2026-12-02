@@ -54,7 +54,7 @@
  * FDROP_DIAG_WORDS is the most fdrop_diag writes, and the only number a
  * caller needs.
  */
-#define FDROP_DG_WORDS   101
+#define FDROP_DG_WORDS   104
 #define FDROP_DIAG_WORDS (11 + FDROP_DG_WORDS)
 
 /*

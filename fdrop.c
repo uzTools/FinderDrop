@@ -370,34 +370,26 @@ enum {
     kDgSites        = 60,   /* fdrop_dg_site: four _GetMouse call sites,
                                three words each, to 71 */
 
-    /* fdrop_dg_site: the last four button presses, so that a drag the
-       sender never recognised can be read apart from the ones it did.
-       A press is a new MBTicks with the button down, seen at a _GetMouse
-       through the patch; slot 0 is the press now, updated on every one */
-    kDgPressTicks   = 72,   /* the press now: its MBTicks, two words */
-    kDgPressFw0     = 74,   /* kDgFwEntries when it began */
-    kDgTrapMoved    = 75,   /* fdrop_idle: times the table's _FindWindow
-                               or _GetMouse entry was found not this
-                               block's */
-    kDgTrapWas      = 76,   /*   and what it held, two words (_FindWindow's
-                               if that one moved, else _GetMouse's) */
-    kDgPresses      = 78,   /* four slots of three words, newest first:
-                               _FindWindow entries during the press, calls
-                               returning to the drag routine's call site
-                               during it (by its bytes, anywhere), and
-                               SEQ*100+STEP; to 89 */
-    kDgPressWords   = 3,
-
-    /* watch_install: a VBL task in the system heap that looks at the
-       two table entries every tick, whichever layer is current, which
-       fdrop_idle cannot.  Copied out of its block by fdrop_diag */
-    kDgWatchAt      = 90,   /* the block, two words */
-    kDgWatchBad     = 92,   /* ticks the entries did not lead to the block */
-    kDgWatchTicks   = 93,   /* ticks watched */
-    kDgWatchFinder  = 94,   /* of them, ticks with the Finder current */
-    kDgWatchFw      = 95,   /* at the last bad tick: _FindWindow's entry, */
-    kDgWatchGm      = 97,   /*   _GetMouse's, */
-    kDgWatchName    = 99    /*   and CurApName's first four bytes; to 100 */
+    /* watch_install: a VBL task in the system heap that looks every
+       tick, whichever layer is current, which nothing called through
+       the patches can.  Copied out of its block by fdrop_diag */
+    kDgPresses      = 72,   /* the last four button presses, newest first,
+                               five words each, to 91, all counted while
+                               the button was down: the ticks with the
+                               Finder current, the _GetMouse and
+                               _FindWindow entries, the calls returning
+                               to the drag routine's call site, and the
+                               ticks the table's entries did not lead to
+                               the block */
+    kDgSiteCalls    = 92,   /* every call returning to that call site,
+                               by its bytes, anywhere below BufPtr */
+    kDgWatchAt      = 93,   /* the block, two words */
+    kDgWatchBad     = 95,   /* ticks the entries did not lead to the block */
+    kDgWatchTicks   = 96,   /* ticks watched */
+    kDgWatchFinder  = 97,   /* of them, ticks with the Finder current */
+    kDgWatchFw      = 98,   /* at the last bad tick: _FindWindow's entry, */
+    kDgWatchGm      = 100,  /*   _GetMouse's, */
+    kDgWatchName    = 102   /*   and CurApName's first four bytes; to 103 */
 };
 
 #if FDROP_DIAG
@@ -686,15 +678,25 @@ static unsigned char *tramp_reusable(unsigned long gm)
 #if FDROP_SENDER && FDROP_DIAG && FDROP_ROMPLUS
 /*
  * The watch's block: a VBLTask, then what it compares and keeps, then
- * its code, assembled from the instructions beside each line and
- * written as words so that nothing here is data.  A0 is the task on
- * entry from the 128K ROM on.
+ * its code, written as words so that nothing here is data.  A0 is the
+ * task on entry from the 128K ROM on.  The code, each tick: count it,
+ * and count it again if CurApName is "Finder"; compare the two table
+ * entries with the block's addresses, and if either differs count it
+ * and keep both and CurApName; then, if the button is down (MBState),
+ * on the first tick of a press move the four press slots down one and
+ * start slot 0 from the three counters' values (kDgGmEntries,
+ * kDgFwEntries, kDgSiteCalls, read in FDROP_DG at kWatchDg), and on
+ * every tick of it write their growth since, and add the tick to the
+ * slot's Finder ticks and its bad ticks where it was one.  CurApName
+ * at any one tick is whoever has the processor, which under
+ * MultiFinder is as often the application in the background.
  */
 enum {
     kWatchFwAt = 14, kWatchGmAt = 18, kWatchFwWant = 22, kWatchGmWant = 26,
     kWatchBad = 30, kWatchFw = 32, kWatchGm = 36, kWatchName = 40,
-    kWatchTicks = 44, kWatchFinder = 46, kWatchCode = 48,
-    kWatchBytes = kWatchCode + 70
+    kWatchTicks = 44, kWatchFinder = 46, kWatchDg = 48, kWatchRing = 60,
+    kWatchCode = 100, kWatchCodeWords = 95,
+    kWatchBytes = kWatchCode + 2 * kWatchCodeWords
 };
 
 static unsigned char *watch_block(void)
@@ -718,27 +720,24 @@ static void watch_install(unsigned long *t, unsigned char *tramp)
     set_blob_long(b + kWatchGmAt, (long)&t[kTrapIndex(kGetMouse)]);
     set_blob_long(b + kWatchFwWant, (long)tramp);
     set_blob_long(b + kWatchGmWant, (long)tramp + 6L);
+    set_blob_long(b + kWatchDg, (long)FDROP_DG);
     c = (unsigned short *)(b + kWatchCode);
-    c[0] = 0x317C; c[1] = 0x0001; c[2] = 0x000A;   /* move.w #1,10(a0) */
-    c[3] = 0x5268; c[4] = 0x002C;                  /* addq.w #1,44(a0) */
-    c[5] = 0x0CB8; c[6] = 0x0646; c[7] = 0x696E;   /* cmpi.l #"\pFin", */
-    c[8] = 0x0910;                                 /*   CurApName */
-    c[9] = 0x6604;                                 /* bne.s +4 */
-    c[10] = 0x5268; c[11] = 0x002E;                /* addq.w #1,46(a0) */
-    c[12] = 0x2268; c[13] = 0x000E;                /* movea.l 14(a0),a1 */
-    c[14] = 0x2011;                                /* move.l (a1),d0 */
-    c[15] = 0x2268; c[16] = 0x0012;                /* movea.l 18(a0),a1 */
-    c[17] = 0x2211;                                /* move.l (a1),d1 */
-    c[18] = 0xB0A8; c[19] = 0x0016;                /* cmp.l 22(a0),d0 */
-    c[20] = 0x6608;                                /* bne.s bad */
-    c[21] = 0xB2A8; c[22] = 0x001A;                /* cmp.l 26(a0),d1 */
-    c[23] = 0x6602;                                /* bne.s bad */
-    c[24] = 0x4E75;                                /* rts */
-    c[25] = 0x5268; c[26] = 0x001E;                /* bad: addq.w #1,30(a0) */
-    c[27] = 0x2140; c[28] = 0x0020;                /* move.l d0,32(a0) */
-    c[29] = 0x2141; c[30] = 0x0024;                /* move.l d1,36(a0) */
-    c[31] = 0x2178; c[32] = 0x0910; c[33] = 0x0028; /* move.l CurApName,40(a0) */
-    c[34] = 0x4E75;                                /* rts */
+    c[0] = 0x317C; c[1] = 0x0001; c[2] = 0x000A; c[3] = 0x5268; c[4] = 0x002C; c[5] = 0x7600;
+    c[6] = 0x0CB8; c[7] = 0x0646; c[8] = 0x696E; c[9] = 0x0910; c[10] = 0x6606; c[11] = 0x5268;
+    c[12] = 0x002E; c[13] = 0x7601; c[14] = 0x7400; c[15] = 0x2268; c[16] = 0x000E; c[17] = 0x2011;
+    c[18] = 0x2268; c[19] = 0x0012; c[20] = 0x2211; c[21] = 0xB0A8; c[22] = 0x0016; c[23] = 0x6606;
+    c[24] = 0xB2A8; c[25] = 0x001A; c[26] = 0x6714; c[27] = 0x7401; c[28] = 0x5268; c[29] = 0x001E;
+    c[30] = 0x2140; c[31] = 0x0020; c[32] = 0x2141; c[33] = 0x0024; c[34] = 0x2178; c[35] = 0x0910;
+    c[36] = 0x0028; c[37] = 0x2268; c[38] = 0x0030; c[39] = 0x4A38; c[40] = 0x0172; c[41] = 0x6B64;
+    c[42] = 0x4A68; c[43] = 0x0034; c[44] = 0x6630; c[45] = 0x45E8; c[46] = 0x005A; c[47] = 0x47E8;
+    c[48] = 0x0064; c[49] = 0x700E; c[50] = 0x3722; c[51] = 0x51C8; c[52] = 0xFFFC; c[53] = 0x4268;
+    c[54] = 0x003C; c[55] = 0x3169; c[56] = 0x0068; c[57] = 0x0036; c[58] = 0x3169; c[59] = 0x0066;
+    c[60] = 0x0038; c[61] = 0x3169; c[62] = 0x00B8; c[63] = 0x003A; c[64] = 0x4268; c[65] = 0x0044;
+    c[66] = 0x317C; c[67] = 0x0001; c[68] = 0x0034; c[69] = 0x3029; c[70] = 0x0068; c[71] = 0x9068;
+    c[72] = 0x0036; c[73] = 0x3140; c[74] = 0x003E; c[75] = 0x3029; c[76] = 0x0066; c[77] = 0x9068;
+    c[78] = 0x0038; c[79] = 0x3140; c[80] = 0x0040; c[81] = 0x3029; c[82] = 0x00B8; c[83] = 0x9068;
+    c[84] = 0x003A; c[85] = 0x3140; c[86] = 0x0042; c[87] = 0xD568; c[88] = 0x0044; c[89] = 0xD768;
+    c[90] = 0x003C; c[91] = 0x4E75; c[92] = 0x4268; c[93] = 0x0034; c[94] = 0x4E75;
     tramp_flush();
     v = (VBLTask *)b;
     v->qType = vType;
@@ -2157,7 +2156,7 @@ static Boolean finder_drag_call(long ret, long a6)
     if (ret >= 0x1000L && ret + 4 <= *(long *)0x010CL
         && blob_long(r - 8) == 0x2F04486FL && blob_long(r - 4) == 0x0006A92CL
         && blob_long(r) == 0x301F225FL)
-        DGINC(kDgPresses + 1);          /* the press now: a drag-site call */
+        DGINC(kDgSiteCalls);
     /* The drag routine's own call site, by its bytes, read anywhere in
        RAM below BufPtr: what the two tests below say about it is the
        question.  Not MemTop: MultiFinder sets that to the current
@@ -2778,23 +2777,6 @@ void fdrop_dg_site(long ret);
 void fdrop_dg_site(long ret)
 {
     short i;
-    long  mb = *(long *)kMBTicksAddr;
-    long  was = ((long)(unsigned short)FDROP_DG[kDgPressTicks] << 16)
-                | (long)(unsigned short)FDROP_DG[kDgPressTicks + 1];
-
-    if (mb != was && (*(unsigned char *)kMBStateAddr & kButtonUp) == 0) {
-        /* A new press: the older slots move down one, slot 0 restarts. */
-        for (i = 4 * kDgPressWords - 1; i >= kDgPressWords; i--)
-            FDROP_DG[kDgPresses + i] = FDROP_DG[kDgPresses + i - kDgPressWords];
-        FDROP_DG[kDgPresses + 1] = 0;
-        DG(kDgPressTicks, (short)((mb >> 16) & 0xFFFFL));
-        DG(kDgPressTicks + 1, (short)(mb & 0xFFFFL));
-        DG(kDgPressFw0, FDROP_DG[kDgFwEntries]);
-    }
-    DG(kDgPresses, (short)(FDROP_DG[kDgFwEntries] - FDROP_DG[kDgPressFw0]));
-#if FDROP_SENDER
-    DG(kDgPresses + 2, (short)(FDROP_SEQ * 100 + FDROP_STEP));
-#endif
 
     for (i = 0; i < 4; i++) {
         short *slot = &FDROP_DG[kDgSites + 3 * i];
@@ -3889,6 +3871,8 @@ void fdrop_diag(short *out)
         unsigned char *b = watch_block();
 
         if (b != 0) {
+            for (k = 0; k < 20; k++)
+                DG(kDgPresses + k, rec_word(b + kWatchRing + 2 * k));
             DG(kDgWatchBad, rec_word(b + kWatchBad));
             DG(kDgWatchTicks, rec_word(b + kWatchTicks));
             DG(kDgWatchFinder, rec_word(b + kWatchFinder));
@@ -3939,26 +3923,6 @@ void fdrop_diag(short *out)
  */
 void fdrop_idle(void)
 {
-#if FDROP_SENDER && FDROP_DIAG && FDROP_ROMPLUS
-    /* Whether the two table entries still lead to this block.  Another
-       patch on top is in front of it legitimately; what is wanted is
-       whether a drag the sender never saw had them anywhere else. */
-    if (FDROP_ENABLE && FDROP_TRAMP != 0L && FDROP_TOOLTAB != 0L
-        && FDROP_TOOLTAB != kToolTableRom64) {
-        unsigned long *t = (unsigned long *)FDROP_TOOLTAB;
-        unsigned long  fw = t[kTrapIndex(kFindWindow)];
-        unsigned long  gm = t[kTrapIndex(kGetMouse)];
-
-        if (fw != (unsigned long)FDROP_TRAMP
-            || gm != (unsigned long)FDROP_TRAMP + 6UL) {
-            unsigned long v = fw != (unsigned long)FDROP_TRAMP ? fw : gm;
-
-            DGINC(kDgTrapMoved);
-            DG(kDgTrapWas, (short)(v >> 16));
-            DG(kDgTrapWas + 1, (short)v);
-        }
-    }
-#endif
 #if FDROP_SENDER
     if (FDROP_PEND > 0) {
         short at = drops_queued();

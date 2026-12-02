@@ -132,32 +132,34 @@ and in every emulated run, at full speed and at the Plus's own
 What the photographs could not say: whether the drag routine's
 `_FindWindow` calls reached the patch at all, and which test turned
 them away. The words that should have said (`kDgRejHeap`,
-`kDgRejStack`) were blind under MultiFinder until now (`NOTES.md`,
-"MultiFinder's MemTop"). The diagnostic build now also keeps the last
-four button presses, newest first, each as its `_FindWindow` entries,
-its calls returning to the drag routine and the fifth word at its end,
-and counts the times the host found the trap table's two entries not
-leading to its block (`fdrop.c`, `kDgPresses`, `kDgTrapMoved`).
-
-A VBL task in the system heap now also looks at the two entries every
-tick, whichever layer is current (`kDgWatchBad` and after).
+`kDgRejStack`) were blind under MultiFinder until 9c2cf12 (`NOTES.md`,
+"MultiFinder's MemTop").
 
 On the Plus at 9c2cf12, 6.0.3 under MultiFinder (launch the
 application, drag its window aside, click the Finder's window, drag
 DragTwo from the desktop onto it): no `_FindWindow` call returned to
-the drag routine during any of the last four presses, none was turned
-away by the heap or stack test, and the Finder's own `_GetMouse` came
+the drag routine during any press the patch saw, none was turned away
+by the heap or stack test, and the Finder's own `_GetMouse` came
 through the patch once in the session. So the Finder's drag never
 reached the patches. The same steps in the emulator were taken, every
 time.
 
-In the example hosts, twelve words a line: `kDgRejHeap` and
-`kDgRejStack` are line 2 words 8 and 9; `kDgTrapMoved` line 8 word 3,
-what the entry held words 4 and 5; the presses line 8 words 6 to 12 and
-line 9 words 1 to 5; the watch, line 9 words 8 (bad ticks), 9 (ticks),
-10 (ticks with the Finder current), 11 and 12 (`_FindWindow`'s entry
-at the last bad tick), line 10 words 1 and 2 (`_GetMouse`'s) and 3 and
-4 (CurApName's first bytes).
+The diagnostic build now has a VBL task in the system heap that looks
+every tick, whichever layer is current (`fdrop.c`, `watch_install`):
+the two table entries, and the last four button presses, each with
+what happened while the button was down: ticks with the Finder
+current, `_GetMouse` and `_FindWindow` entries to the patches, calls
+returning to the drag routine, and ticks the entries did not lead to
+the patches. A drag taken in the emulator reads 119, 20988, 56, 54, 0.
+
+In the example hosts, twelve words a line, counting from 1:
+`kDgRejHeap` and `kDgRejStack` are line 2 words 8 and 9; the presses,
+newest first, five words each, from line 7 word 12 to line 9 word 7;
+every call returning to the drag routine line 9 word 8; the watch's
+bad ticks line 9 word 11, ticks line 9 word 12, ticks with the Finder
+current line 10 word 1, and at the last bad tick `_FindWindow`'s
+entry line 10 words 2 and 3, `_GetMouse`'s words 4 and 5, CurApName's
+first bytes words 6 and 7.
 
 **What closes it:** a photograph of those words when it happens again,
 then the test that turned the drag away made to hold in that state.
