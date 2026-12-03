@@ -5117,5 +5117,8 @@ the press record matching the bench photograph; after, two such drags
 taken (Received 2, `00CD`). Then each of 4.1 and 4.3 with the
 accessory, 6.0.8 with the single Finder and the accessory, and 6.0.8
 under MultiFinder with the application: a fast drag and an ordinary
-one, both taken. Not run: a real Macintosh.
+one, both taken. *On the real Plus*, 2026-12-03, 6.0.3 under
+MultiFinder from the bench floppy at 38a9cbd: the quick drag of
+`DragTwo` from beside the example application's window onto it, the
+application quit and reopened before each, taken every time.
 
