@@ -16,9 +16,9 @@ What is open is of three kinds, and they are kept apart:
   the code is there and has run under emulation, or is the same code a
   run has reached; what is missing is a manual test on hardware this
   bench has not got.
-- **Part 2, known bugs** (items 4 and 5): each misbehaves on a real
-  machine; the cause of item 4 is understood, that of item 5 is not.
-- **Part 3, still to build** (item 6): features, ranked, with the
+- **Part 2, known bugs** (item 4): it misbehaves on a real machine,
+  and its cause is understood.
+- **Part 3, still to build** (item 5): features, ranked, with the
   releases they are planned for.
 
 ---
@@ -115,58 +115,9 @@ It is kept as a known limit of the library.
 under the single Finder and MultiFinder and on Finder 5.4, then on a
 real Plus.
 
-## 5. Under MultiFinder, a Finder drag is now and then never recognised
-
-On the real Plus under MultiFinder, a drag the Finder made (its outline
-followed the pointer) went back to where it started, and no route
-recognised it: the fifth diagnostic word did not move. Seen three
-times: 6.0.8, from the bench floppy at 321a89e, onto the example
-accessory opened in the application's layer, twice (word 0000, then
-taken after clicking the application's window and the accessory's);
-6.0.3 on 2026-12-01, from a floppy at c8a5d42, DragMe onto the example
-application with the Finder in front, among three drags of DragTwo
-that were taken (word 0131). The same sequences worked the next time
-and in every emulated run, at full speed and at the Plus's own
-(`NOTES.md`, "Walks 1 and 2 on the Plus").
-
-What the photographs could not say: whether the drag routine's
-`_FindWindow` calls reached the patch at all, and which test turned
-them away. The words that should have said (`kDgRejHeap`,
-`kDgRejStack`) were blind under MultiFinder until 9c2cf12 (`NOTES.md`,
-"MultiFinder's MemTop").
-
-On the Plus at 9c2cf12, 6.0.3 under MultiFinder (launch the
-application, drag its window aside, click the Finder's window, drag
-DragTwo from the desktop onto it): no `_FindWindow` call returned to
-the drag routine during any press the patch saw, none was turned away
-by the heap or stack test, and the Finder's own `_GetMouse` came
-through the patch once in the session. So the Finder's drag never
-reached the patches. The same steps in the emulator were taken, every
-time.
-
-The diagnostic build now has a VBL task in the system heap that looks
-every tick, whichever layer is current (`fdrop.c`, `watch_install`):
-the two table entries, and the last four button presses, each with
-what happened while the button was down: ticks with the Finder
-current, `_GetMouse` and `_FindWindow` entries to the patches, calls
-returning to the drag routine, and ticks the entries did not lead to
-the patches. A drag taken in the emulator reads 119, 20988, 56, 54, 0.
-
-In the example hosts, twelve words a line, counting from 1:
-`kDgRejHeap` and `kDgRejStack` are line 2 words 8 and 9; the presses,
-newest first, five words each, from line 7 word 12 to line 9 word 7;
-every call returning to the drag routine line 9 word 8; the watch's
-bad ticks line 9 word 11, ticks line 9 word 12, ticks with the Finder
-current line 10 word 1, and at the last bad tick `_FindWindow`'s
-entry line 10 words 2 and 3, `_GetMouse`'s words 4 and 5, CurApName's
-first bytes words 6 and 7.
-
-**What closes it:** a photograph of those words when it happens again,
-then the test that turned the drag away made to hold in that state.
-
 # Part 3. Still to build
 
-## 6. The rest of the Drag Manager, 0.2 and after, ranked by how feasible it is
+## 5. The rest of the Drag Manager, 0.2 and after, ranked by how feasible it is
 
 FinderDrop takes files dropped from the Finder, by the Drag Manager
 where there is one (and highlights the window while a drag is over it,

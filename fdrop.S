@@ -164,6 +164,22 @@ FDROP_GM:
 #endif
 	cmpa.l	FDROP_DRAGFP(%pc),%a6   | the Finder's drag being followed
 	beq	1f
+#if FDROP_OWN_ROUTE
+* Or the first _GetMouse of a Finder's action procedure, which comes
+* before anything in it can skip the procedure's _FindWindow: a drag
+* not yet recognised is recognised here (fdrop.c, action_call).  Its
+* own bytes are the test: _GetMouse just after move.l sp,-(sp), and
+* move.l (sp)+,d4 after it.
+	move.l	20(%sp),%d0           | the return address
+	btst	#0,%d0
+	bne	4f
+	movea.l	%d0,%a0
+	cmpi.w	#0x281F,(%a0)
+	bne	4f
+	cmpi.l	#0x2F0FA972,-4(%a0)
+	beq	1f
+4:
+#endif
 #if FDROP_ROM_ROUTE
 * A drag made by the ROM's own DragTheRgn (the Finders up to 5.3).
 * Its two _GetMouse calls come from inside the ROM routine, and its

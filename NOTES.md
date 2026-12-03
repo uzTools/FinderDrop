@@ -5045,7 +5045,7 @@ file let go where the application's window covers the accessory's was
 the application's, and where the accessory's covers the application's
 the accessory's; the accessory's title bar refused. As predicted (the
 entry above). The first drag after the start was recognised this time
-(`OPEN_ITEMS.md` item 5).
+(`NOTES.md`, "The action procedure asks MultiFinder").
 
 ## The Drag Manager walk on the LC475
 
@@ -5070,4 +5070,52 @@ drag, and `kDgRejHeap`/`kDgRejStack` read 0 whatever the tests did:
 the 0000 in a bench photograph of them proved nothing. Bounded by
 BufPtr now; the same run then counted 57 calls returning to the drag
 routine during a drag that was taken, and 0 during a click.
+
+## The action procedure asks MultiFinder which layer owns the point
+
+*Found 2026-12-03 from bench photographs of the real Plus under 6.0.3's
+MultiFinder, then reproduced and fixed on an emulated Plus.* A Finder
+drag onto a host in another layer now and then went back to where it
+started, recognised by neither route: the fifth word did not move.
+Seen from 321a89e on: an accessory opened in the application's layer,
+and the example application, DragTwo or DragMe on the desktop beside
+its window.
+
+**Why.** The Finder's action procedure (the 6.0.3 Finder's CODE 2 at
+`$2C4` with its 4-byte header; the same bytes in 4.1's, 4.3's and
+6.0.8's) begins `movem.l d3-d7/a2-a6,-(sp)`, `subq.w #4,sp`,
+`move.l sp,-(sp)`, `_GetMouse`, and then calls a routine (6.0.3:
+CODE 4 `$283A`) that, where MultiFinder is present, asks `_OSDispatch`
+selector 15 which layer owns the window under the point and selector 4
+the current one. Another program's window: the procedure skips its
+`_FindWindow`, which is the call the sender recognised a drag at, and
+the Finder has no target, so a release there sends the icon back. The
+drag routine makes its first pass only once the pointer has moved off
+the icon, so a quick drag from an icon right beside the host window
+was over the host before any pass reached `_FindWindow`. Only the first
+drag after the host opened was exposed: a later one is armed at the
+procedure's `_GetMouse` already, through `FDROP_FWRET`. The bench's
+diagnostic words said it once a VBL task watched every press: Finder
+current, 192 `_GetMouse` calls through the patch, 2 `_FindWindow`, 0
+of them the drag routine's, the trap entries the patches' throughout.
+
+**The fix** (`action_call`, and the `_GetMouse` patch in `fdrop.S`).
+The procedure's `_GetMouse` comes before the layer test on every pass,
+so a drag not yet recognised is recognised there: its bytes (the four
+instructions above and `move.l (sp)+,d4` after), the frame's action
+procedure being that procedure, and the drag routine's `_FindWindow`
+call site found within `kDragSpan` after it and accepted by
+`finder_drag_call` as before. The patch passes only that byte shape to
+C. Once recognised, the start point is answered as before, the layer
+test sees the Finder's own point, and `_FindWindow` follows.
+
+*The runs*, the bench floppies on an emulated Plus, a fast drag (`F:`,
+press, two moves 50 ms apart, the first already over the host, 300 ms,
+release) from `DragMe` on the desktop beside the host window: before,
+6.0.3 under MultiFinder with the application, refused, fifth word 0000,
+the press record matching the bench photograph; after, two such drags
+taken (Received 2, `00CD`). Then each of 4.1 and 4.3 with the
+accessory, 6.0.8 with the single Finder and the accessory, and 6.0.8
+under MultiFinder with the application: a fast drag and an ordinary
+one, both taken. Not run: a real Macintosh.
 

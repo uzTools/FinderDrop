@@ -3311,6 +3311,49 @@ static long rom_answer(Point *pt, long ret, long a6)
  * Any other call in this frame is a drag of a shape this code does not
  * know: it is not answered again and its drop is not taken.
  */
+#if FDROP_OWN_ROUTE
+/*
+ * The first _GetMouse of a Finder's action procedure, recognised by its
+ * bytes (fdrop.S lets only that shape through): the procedure begins
+ * movem.l d3-d7/a2-a6,-(sp); subq.w #4,sp; move.l sp,-(sp); _GetMouse,
+ * the very procedure the drag routine's frame names, and the drag
+ * routine's _FindWindow call site lies within kDragSpan after it.
+ * Answers that call site's return address once finder_drag_call accepts
+ * it, or 0.
+ *
+ * Why here and not only at _FindWindow (fdrop_look): under MultiFinder
+ * the procedure asks MultiFinder which layer owns the window under the
+ * pointer, and over another program's window it skips its _FindWindow.
+ * The drag routine makes its first pass only once the pointer has
+ * moved, so a quick drag from an icon beside the host window was over
+ * the host before any _FindWindow, and was never recognised: the icon
+ * went back (NOTES.md, "The action procedure asks MultiFinder").  The
+ * first drag after the host opened was the one exposed, since a later
+ * one is armed here already through FDROP_FWRET.
+ */
+static long action_call(long ret, long a6)
+{
+    const unsigned char *r = (const unsigned char *)ret;
+    const unsigned char *p;
+    long proc;
+
+    if ((ret & 1L) != 0 || (a6 & 1L) != 0
+        || a6 < *(long *)kHeapEndAddr
+        || a6 + kDragFrame > *(long *)kCurStackBaseAddr)
+        return 0;
+    proc = ret - 10L;
+    if (blob_long(r - 10) != 0x48E71F3EL || blob_long(r - 6) != 0x594F2F0FL
+        || blob_long((const unsigned char *)a6 + kDragAction) != proc)
+        return 0;
+    for (p = r; p + 12 <= r + kDragSpan; p += 2) {
+        if (blob_long(p) == 0x2F04486FL && blob_long(p + 4) == 0x0006A92CL
+            && blob_long(p + 8) == 0x301F225FL)
+            return finder_drag_call((long)(p + 8), a6) ? (long)(p + 8) : 0L;
+    }
+    return 0;
+}
+#endif
+
 long fdrop_answer(Point *pt, long ret, long a6);
 
 long fdrop_answer(Point *pt, long ret, long a6)
@@ -3329,9 +3372,15 @@ long fdrop_answer(Point *pt, long ret, long a6)
         return rom_answer(pt, ret, a6);
 #endif
 #if FDROP_OWN_ROUTE
-    if (blob_long(f + 4) != FDROP_DRAGRET)
-        return 0;
     mb = *(long *)kMBTicksAddr;
+    if (a6 != FDROP_DRAGFP || blob_long(f + 4) != FDROP_DRAGRET) {
+        long fw = action_call(ret, a6);
+
+        if (fw == 0L)
+            return 0;
+        drag_arm(f, a6, fw, mb);        /* a new drag, at its action
+                                           procedure's first call */
+    }
     proc = blob_long(f + kDragAction);
     if (!same_gesture(f, mb) && FDROP_FWRET != 0L
         && ret - proc > 0L && ret < FDROP_FWRET

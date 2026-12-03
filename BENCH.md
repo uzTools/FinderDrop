@@ -124,6 +124,13 @@ Start from `FinderDrop System 6.0.3`.
 - [ ] **T1 on the accessory.**
 - [ ] **Choose MultiFinder** with Set Startup, restart, and **V1 to V3**
       again.
+- [ ] **A quick drag onto the application, under MultiFinder.** Move
+      `DragTwo` to the desktop, open `FinderDrop App`, move its window
+      so that `DragTwo` is just beside it, click a Finder window, then
+      press `DragTwo` and drag it straight onto the application, fast.
+      Expect one line. Do it five times, quitting and reopening the
+      application before each: it is the first drag after the
+      application opens that used to go back.
 
 ## Walk 2 — the Plus, 4.3
 
