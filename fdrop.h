@@ -58,6 +58,28 @@
 #define FDROP_DIAG_WORDS (11 + FDROP_DG_WORDS)
 
 /*
+ * The diagnostic watch's block (fdrop.c, watch_install), here because
+ * its code is in fdrop.S and its fields are read by fdrop.c: a VBLTask,
+ * then byte offsets of what the code compares and keeps.  The code is
+ * copied in at FDROP_WATCH_CODE.
+ */
+#define FDROP_WATCH_FWAT    14  /* _FindWindow's trap table entry */
+#define FDROP_WATCH_GMAT    18  /* _GetMouse's */
+#define FDROP_WATCH_FWWANT  22  /* what each should hold: the trampoline */
+#define FDROP_WATCH_GMWANT  26  /*   and the trampoline + 6 */
+#define FDROP_WATCH_BAD     30  /* ticks either entry was not that */
+#define FDROP_WATCH_FW      32  /* at the last bad tick: _FindWindow's entry, */
+#define FDROP_WATCH_GM      36  /*   _GetMouse's, */
+#define FDROP_WATCH_NAME    40  /*   and CurApName's first four bytes */
+#define FDROP_WATCH_TICKS   44  /* ticks watched */
+#define FDROP_WATCH_FINDER  46  /* of them, ticks with the Finder current */
+#define FDROP_WATCH_DG      48  /* the address of FDROP_DG */
+#define FDROP_WATCH_DOWN    52  /* the button was down last tick */
+#define FDROP_WATCH_START   54  /* three counters at the press: gm, fw, site */
+#define FDROP_WATCH_RING    60  /* four presses, five words each, newest first */
+#define FDROP_WATCH_CODE    100
+
+/*
  * ---- what is built: a switch for each era ----
  *
  * A drop reaches a host three ways, each for its own run of Systems, and

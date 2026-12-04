@@ -678,8 +678,9 @@ static unsigned char *tramp_reusable(unsigned long gm)
 #if FDROP_SENDER && FDROP_DIAG && FDROP_ROMPLUS
 /*
  * The watch's block: a VBLTask, then what it compares and keeps, then
- * its code, written as words so that nothing here is data.  A0 is the
- * task on entry from the 128K ROM on.  The code, each tick: count it,
+ * its code, copied in from fdrop.S (FDROP_WATCH), whose layout fdrop.h
+ * gives.  A0 is the task on entry from the 128K ROM on.  The code, each
+ * tick: count it,
  * and count it again if CurApName is "Finder"; compare the two table
  * entries with the block's addresses, and if either differs count it
  * and keep both and CurApName; then, if the button is down (MBState),
@@ -692,12 +693,16 @@ static unsigned char *tramp_reusable(unsigned long gm)
  * MultiFinder is as often the application in the background.
  */
 enum {
-    kWatchFwAt = 14, kWatchGmAt = 18, kWatchFwWant = 22, kWatchGmWant = 26,
-    kWatchBad = 30, kWatchFw = 32, kWatchGm = 36, kWatchName = 40,
-    kWatchTicks = 44, kWatchFinder = 46, kWatchDg = 48, kWatchRing = 60,
-    kWatchCode = 100, kWatchCodeWords = 95,
-    kWatchBytes = kWatchCode + 2 * kWatchCodeWords
+    kWatchFwAt = FDROP_WATCH_FWAT, kWatchGmAt = FDROP_WATCH_GMAT,
+    kWatchFwWant = FDROP_WATCH_FWWANT, kWatchGmWant = FDROP_WATCH_GMWANT,
+    kWatchBad = FDROP_WATCH_BAD, kWatchFw = FDROP_WATCH_FW,
+    kWatchGm = FDROP_WATCH_GM, kWatchName = FDROP_WATCH_NAME,
+    kWatchTicks = FDROP_WATCH_TICKS, kWatchFinder = FDROP_WATCH_FINDER,
+    kWatchDg = FDROP_WATCH_DG, kWatchRing = FDROP_WATCH_RING,
+    kWatchCode = FDROP_WATCH_CODE
 };
+
+extern unsigned char FDROP_WATCH[], FDROP_WATCH_END[];
 
 static unsigned char *watch_block(void)
 {
@@ -708,12 +713,12 @@ static unsigned char *watch_block(void)
 static void watch_install(unsigned long *t, unsigned char *tramp)
 {
     unsigned char  *b;
-    unsigned short *c;
     VBLTask        *v;
+    long            n = FDROP_WATCH_END - FDROP_WATCH, i;
 
     if (watch_block() != 0)
         return;
-    b = (unsigned char *)NewPtrSysClear(kWatchBytes);
+    b = (unsigned char *)NewPtrSysClear(kWatchCode + n);
     if (b == 0)
         return;
     set_blob_long(b + kWatchFwAt, (long)&t[kTrapIndex(kFindWindow)]);
@@ -721,23 +726,8 @@ static void watch_install(unsigned long *t, unsigned char *tramp)
     set_blob_long(b + kWatchFwWant, (long)tramp);
     set_blob_long(b + kWatchGmWant, (long)tramp + 6L);
     set_blob_long(b + kWatchDg, (long)FDROP_DG);
-    c = (unsigned short *)(b + kWatchCode);
-    c[0] = 0x317C; c[1] = 0x0001; c[2] = 0x000A; c[3] = 0x5268; c[4] = 0x002C; c[5] = 0x7600;
-    c[6] = 0x0CB8; c[7] = 0x0646; c[8] = 0x696E; c[9] = 0x0910; c[10] = 0x6606; c[11] = 0x5268;
-    c[12] = 0x002E; c[13] = 0x7601; c[14] = 0x7400; c[15] = 0x2268; c[16] = 0x000E; c[17] = 0x2011;
-    c[18] = 0x2268; c[19] = 0x0012; c[20] = 0x2211; c[21] = 0xB0A8; c[22] = 0x0016; c[23] = 0x6606;
-    c[24] = 0xB2A8; c[25] = 0x001A; c[26] = 0x6714; c[27] = 0x7401; c[28] = 0x5268; c[29] = 0x001E;
-    c[30] = 0x2140; c[31] = 0x0020; c[32] = 0x2141; c[33] = 0x0024; c[34] = 0x2178; c[35] = 0x0910;
-    c[36] = 0x0028; c[37] = 0x2268; c[38] = 0x0030; c[39] = 0x4A38; c[40] = 0x0172; c[41] = 0x6B64;
-    c[42] = 0x4A68; c[43] = 0x0034; c[44] = 0x6630; c[45] = 0x45E8; c[46] = 0x005A; c[47] = 0x47E8;
-    c[48] = 0x0064; c[49] = 0x700E; c[50] = 0x3722; c[51] = 0x51C8; c[52] = 0xFFFC; c[53] = 0x4268;
-    c[54] = 0x003C; c[55] = 0x3169; c[56] = 0x0068; c[57] = 0x0036; c[58] = 0x3169; c[59] = 0x0066;
-    c[60] = 0x0038; c[61] = 0x3169; c[62] = 0x00B8; c[63] = 0x003A; c[64] = 0x4268; c[65] = 0x0044;
-    c[66] = 0x317C; c[67] = 0x0001; c[68] = 0x0034; c[69] = 0x3029; c[70] = 0x0068; c[71] = 0x9068;
-    c[72] = 0x0036; c[73] = 0x3140; c[74] = 0x003E; c[75] = 0x3029; c[76] = 0x0066; c[77] = 0x9068;
-    c[78] = 0x0038; c[79] = 0x3140; c[80] = 0x0040; c[81] = 0x3029; c[82] = 0x00B8; c[83] = 0x9068;
-    c[84] = 0x003A; c[85] = 0x3140; c[86] = 0x0042; c[87] = 0xD568; c[88] = 0x0044; c[89] = 0xD768;
-    c[90] = 0x003C; c[91] = 0x4E75; c[92] = 0x4268; c[93] = 0x0034; c[94] = 0x4E75;
+    for (i = 0; i < n; i++)
+        b[kWatchCode + i] = FDROP_WATCH[i];
     tramp_flush();
     v = (VBLTask *)b;
     v->qType = vType;

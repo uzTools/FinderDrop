@@ -226,6 +226,92 @@ FDROP_GM:
 * the end of FDROP_SENDER
 #endif
 
+* ---- the diagnostic watch ----
+*
+* A VBL task, never run here: fdrop.c (watch_install) copies these bytes
+* into a block in the system heap behind the fields fdrop.h lays out, and
+* installs the copy, so it runs each tick whichever layer is current.
+* So it addresses nothing PC-relative; A0 is the task, which is the block,
+* on entry from the 128K ROM on.  D0-D3 and A0-A3 are a VBL task's to use.
+*
+* Each tick: count it, and count it again if CurApName is "Finder";
+* compare the two trap table entries with the trampoline, and on a
+* difference count it and keep both and CurApName.  Then, while the
+* button is down: on the first tick of a press move the four press slots
+* down one and start slot 0 from three diagnostic counters; on every tick
+* write their growth since, and add the tick to the slot's Finder ticks
+* and its bad ticks where it was one.
+#if FDROP_SENDER && FDROP_DIAG && FDROP_ROMPLUS
+	.globl	FDROP_WATCH
+	.globl	FDROP_WATCH_END
+	.set	kCurApName, 0x910
+	.set	kMBState, 0x172
+	.set	kVblCount, 10
+	.set	kDgFw, 2*51            | kDgFwEntries, as bytes into FDROP_DG
+	.set	kDgGm, 2*52            | kDgGmEntries
+	.set	kDgSite, 2*92          | kDgSiteCalls
+	.set	kSlotFinder, FDROP_WATCH_RING
+	.set	kSlotGm, FDROP_WATCH_RING+2
+	.set	kSlotFw, FDROP_WATCH_RING+4
+	.set	kSlotSite, FDROP_WATCH_RING+6
+	.set	kSlotBad, FDROP_WATCH_RING+8
+	.align	2
+FDROP_WATCH:
+	move.w	#1,kVblCount(%a0)     | again next tick
+	addq.w	#1,FDROP_WATCH_TICKS(%a0)
+	moveq	#0,%d3                | d3: this tick the Finder's
+	cmpi.l	#0x0646696E,kCurApName  | length 6, "Fin"
+	bne.s	2f
+	addq.w	#1,FDROP_WATCH_FINDER(%a0)
+	moveq	#1,%d3
+2:	moveq	#0,%d2                | d2: this tick a bad one
+	movea.l	FDROP_WATCH_FWAT(%a0),%a1
+	move.l	(%a1),%d0
+	movea.l	FDROP_WATCH_GMAT(%a0),%a1
+	move.l	(%a1),%d1
+	cmp.l	FDROP_WATCH_FWWANT(%a0),%d0
+	bne.s	3f
+	cmp.l	FDROP_WATCH_GMWANT(%a0),%d1
+	beq.s	4f
+3:	moveq	#1,%d2
+	addq.w	#1,FDROP_WATCH_BAD(%a0)
+	move.l	%d0,FDROP_WATCH_FW(%a0)
+	move.l	%d1,FDROP_WATCH_GM(%a0)
+	move.l	kCurApName,FDROP_WATCH_NAME(%a0)
+4:	movea.l	FDROP_WATCH_DG(%a0),%a1
+	tst.b	kMBState              | negative: the button is up
+	bmi.s	6f
+	tst.w	FDROP_WATCH_DOWN(%a0)
+	bne.s	5f
+	| a new press: slots 0-2 to 1-3, last word first
+	lea	FDROP_WATCH_RING+30(%a0),%a2
+	lea	FDROP_WATCH_RING+40(%a0),%a3
+	moveq	#14,%d0
+7:	move.w	-(%a2),-(%a3)
+	dbra	%d0,7b
+	clr.w	kSlotFinder(%a0)
+	move.w	kDgGm(%a1),FDROP_WATCH_START(%a0)
+	move.w	kDgFw(%a1),FDROP_WATCH_START+2(%a0)
+	move.w	kDgSite(%a1),FDROP_WATCH_START+4(%a0)
+	clr.w	kSlotBad(%a0)
+	move.w	#1,FDROP_WATCH_DOWN(%a0)
+5:	move.w	kDgGm(%a1),%d0
+	sub.w	FDROP_WATCH_START(%a0),%d0
+	move.w	%d0,kSlotGm(%a0)
+	move.w	kDgFw(%a1),%d0
+	sub.w	FDROP_WATCH_START+2(%a0),%d0
+	move.w	%d0,kSlotFw(%a0)
+	move.w	kDgSite(%a1),%d0
+	sub.w	FDROP_WATCH_START+4(%a0),%d0
+	move.w	%d0,kSlotSite(%a0)
+	add.w	%d2,kSlotBad(%a0)
+	add.w	%d3,kSlotFinder(%a0)
+	rts
+6:	clr.w	FDROP_WATCH_DOWN(%a0)
+	rts
+FDROP_WATCH_END:
+#endif
+
 * ---- the state ----
 *
 * Each word is aligned, so the C half may read it as a short or a long.
