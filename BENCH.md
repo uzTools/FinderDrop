@@ -86,8 +86,6 @@ is used:
 - **A 512K with a Hard Disk 20, System 3.3 or 4.1.** The emulated run
   stood an 800K disk in for the drive and left out part of Apple's
   `Hard Disk 20` file.
-- **System 4.0 on anything.** Its disk freezes under emulation before a
-  drag can be made.
 - **A Plus with a 68020 or 68030 accelerator, below System 6.0.5.**
   From the `FinderDrop System 6.0.3` floppy: open the accessory, take
   a drop, close it, open it again, take a drop: twenty times. A crash
