@@ -6,16 +6,14 @@
 #
 #   sh examples/app/build.sh [-DFDROP_DIAG=1]
 #
-# gives build/examples/app/FinderDropApp.bin, a MacBinary application
-# ("FinderDrop Example", creator FDrp).  -DFDROP_DIAG=1 is the debugging
-# build: the window shows the library's diagnostic words too.
+# Builds build/examples/app/FinderDropApp.bin, a MacBinary application
+# ("FinderDrop Example", creator FDrp).  -DFDROP_DIAG=1 makes the window
+# show the library's diagnostic words.  Any -D goes to the library too.
+# OUT=dir and RETRO68=toolchain override the defaults.
 #
-# The app code is compiled with an A5 world (no -mpcrel); the library's
-# two halves are compiled -mpcrel and keep their state PC-relative,
-# because the trap patches run in the Finder's A5 world and not this
-# one.  Both coexist in one CODE resource; the library is compiled WITHOUT
-# -ffunction-sections so its code and the state in fdrop.S stay one
-# contiguous blob within PC-relative reach.
+# The application code is compiled normally, with an A5 world.  The
+# library is compiled -mpcrel, because its trap patches run while the
+# Finder's A5 world is current.  Both are linked into one CODE resource.
 #
 set -e
 HERE=$(cd "$(dirname "$0")" && pwd)
@@ -29,9 +27,9 @@ mkdir -p "$OUT"
 rm -f "$OUT"/*.o "$OUT"/*.code.bin "$OUT"/*.bin
 
 DEFS="$*"
-# Retro68's compiler writes every function's name after it, for MacsBug.
-# Built one section per function, the linker can drop them: about 2.4 KB
-# of this application.  MACSBUG=1 keeps them, for stepping through it.
+# Retro68 puts each function's name after its code, for MacsBug.  With one
+# section per function the linker can strip them (about 2.4 KB here).
+# MACSBUG=1 keeps them.
 if [ "${MACSBUG:-0}" = 1 ]; then
     SECT=""; STRIP=""
 else
@@ -39,7 +37,7 @@ else
 fi
 APPFLAGS="-c -Os $SECT -std=c99 -m68000 --param=min-pagesize=0 \
  -Wall -Wextra -Werror -Wno-pointer-sign -I$HERE -I$LIB $DEFS"
-# The library halves: -mpcrel.
+# The library: position independent, no A5.
 LIBFLAGS="-c -Os $SECT -std=c99 -m68000 -mpcrel -ffreestanding -fno-common \
  --param=min-pagesize=0 -Wall -Wextra -Werror -I$HERE -I$LIB $DEFS"
 
@@ -47,8 +45,8 @@ $CC $APPFLAGS -o "$OUT/finderdrop_app.o" "$HERE/finderdrop_app.c"
 $CC $LIBFLAGS -o "$OUT/fdrop.o" "$LIB/fdrop.c"
 $CC -c -m68000 -I"$HERE" -I"$LIB" $DEFS -o "$OUT/fdrop_asm.o" "$LIB/fdrop.S"
 
-# Link as a Retro68 application: the library objects FIRST so their text
-# leads the CODE resource and every PC-relative reach inside them is short.
+# The library objects go first, so they start the CODE resource and their
+# PC-relative references stay short.
 $CC $STRIP -o "$OUT/FinderDropApp.code.bin" \
     "$OUT/fdrop_asm.o" "$OUT/fdrop.o" "$OUT/finderdrop_app.o"
 

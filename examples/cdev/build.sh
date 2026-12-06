@@ -6,17 +6,15 @@
 #
 #   sh examples/cdev/build.sh [-DFDROP_DIAG=1]
 #
-# gives build/examples/cdev/FinderDrop.bin, a MacBinary Control Panel
-# file (type cdev, creator FDcp).  -DFDROP_DIAG=1 is the debugging build:
-# the panel shows the library's diagnostic words too.
+# Builds build/examples/cdev/FinderDrop.bin, a MacBinary Control Panel
+# file (type cdev, creator FDcp), and FinderDrop.cdev, the bare code.
+# -DFDROP_DIAG=1 makes the panel show the library's diagnostic words.
+# Any -D goes to both halves of the library (fdrop.c and fdrop.S), which
+# must agree.  OUT=dir and RETRO68=toolchain override the defaults.
 #
-# Everything compiled -mpcrel and freestanding, linked twice at two
-# addresses and the two images compared, with nothing in .data or .bss,
-# exactly as the desk accessory is; then Rez makes the Control Panel
-# document, a file of type 'cdev'.
-#
-# Any argument is passed to BOTH halves of the library, which must be
-# built with the same flags (README.md).
+# The code is compiled and checked as the desk accessory's is: -mpcrel,
+# linked at two addresses that must give identical images, and nothing
+# in .data or .bss.  Rez then makes the Control Panel file.
 set -e
 HERE=$(cd "$(dirname "$0")" && pwd)
 LIB=$(cd "$HERE/../.." && pwd)
@@ -42,6 +40,7 @@ $CC $FLAGS -o "$OUT/fdrop.o" "$LIB/fdrop.c"
 $CC -c -m68000 -I"$HERE" -I"$LIB" $DEFS -o "$OUT/fdrop_asm.o" "$LIB/fdrop.S"
 $CC -c -m68000 -o "$OUT/cdev_entry.o" "$HERE/cdev_entry.S"
 
+# cdev.ld puts the entry branch first, then the library.
 OBJS="$OUT/cdev_entry.o $OUT/fdrop_asm.o $OUT/fdrop.o $OUT/finderdrop_cdev.o $OUT/runtime.o"
 $LD -T "$HERE/cdev.ld" --defsym CDEV_BASE=0 --gc-sections $OBJS -o "$OUT/cdev_at_0.elf"
 $LD -T "$HERE/cdev.ld" --defsym CDEV_BASE=0x40000 --gc-sections $OBJS -o "$OUT/cdev_at_40000.elf"
@@ -59,9 +58,9 @@ if $OD -h "$OUT/cdev_at_0.elf" | awk '$2 ~ /^\.(data|bss)/ && $3 != "00000000" {
 fi
 (cd "$OUT" && $REZ -I"$T/RIncludes" "$HERE/finderdrop_cdev.r" \
     -o FinderDrop.bin -t cdev -c FDcp)
-# The bundle bit Rez leaves clear (the Finder reads no BNDL without it):
-# hasBundle is 0x20 in the flags' high byte, at offset 73 of the MacBinary
-# header, which the CRC at 124 covers -- checked first, then recomputed.
+# Set the hasBundle Finder flag, which Rez leaves clear; the Finder reads
+# no BNDL without it.  It is 0x20 at offset 73 of the MacBinary header.
+# The header's CRC (offset 124) is checked first, then recomputed.
 python3 -I - "$OUT/FinderDrop.bin" <<'PY'
 import sys
 p = sys.argv[1]

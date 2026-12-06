@@ -1,19 +1,19 @@
 /*
- * runtime.c — what GCC assumes the target provides, for the two examples
- * that are code resources (the desk accessory and the control panel),
- * where there is no C library to take it from.
+ * runtime.c — the few library functions GCC calls on its own, for the
+ * two examples that are code resources (the desk accessory and the
+ * control panel), which link no C library.
  *
  * SPDX-License-Identifier: 0BSD
  * Copyright (C) 2026 by the FinderDrop authors (LICENSE).
  *
  * The 68000 has no 32-bit multiply or divide, so GCC calls __mulsi3,
- * __udivsi3 and __umodsi3, and a struct copy is a call to memcpy whatever
- * the source says.  libgcc's are not compiled -mpcrel and would put
- * absolute addresses in a resource that is never relocated; these are,
- * and build.sh's two-address link proves nothing else slipped in.
- * Byte-wise, because the 68000 faults on a misaligned word.  If signed
- * division appears in the link, find the code that asked for it rather
- * than adding the symbol.
+ * __udivsi3 and __umodsi3, and it may turn a struct copy into a call to
+ * memcpy.  libgcc's versions are not compiled -mpcrel, and a code
+ * resource is never relocated, so these replace them.  build.sh's
+ * two-address link checks that nothing absolute got in.  They work a
+ * byte at a time, since the 68000 faults on a misaligned word.  If the
+ * link asks for signed division (__divsi3), change the code that needs
+ * it rather than adding the function here.
  */
 #include <stddef.h>
 #include <stdint.h>

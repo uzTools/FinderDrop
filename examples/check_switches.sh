@@ -26,33 +26,50 @@ NM=$T/bin/m68k-apple-macos-nm
 OUT=${OUT:-$LIB/build/examples/switches}
 mkdir -p "$OUT"
 
-ROM_ROUTE="rom_answer rom_arm resolve_rom rom_desk rom_root rom_record
- rom_disk rom_proc rom_body rom_drag_routine FDROP_ROMDRAG FDROP_ROMWRAP
- FDROP_ROMMODE"
-OWN_ROUTE="resolve_drag finder_drag_call takeable container_dir
- hfs_volume mfs_volume mfs_item disk_record same_gesture drag_arm startup_trash desktop_handle
- shown_in rec_by_handle rec_next FDROP_FWRET FDROP_OUTSITE
- FDROP_LASTGM FDROP_FAKED"
-RECEIVER="FDROP_RECEIVE FDROP_TRACKING drag_files call_room record_drop
- FDROP_ROOM"
+SYS_1_1="answer_rom_drag arm_rom_drag resolve_rom_drag
+ rom_desktop_container rom_is_desktop rom_name_offset rom_disk_record
+ rom_action_proc known_dragthergn find_rom_dragthergn
+ FDROP_ROM_DRAGTHERGN FDROP_SYS3_DRAG_WRAPPER FDROP_ROM_DRAG_FOLLOWED
+ take_rom_record"
+SYS_3_3="resolve_own_drag is_finder_drag_site why_not_takeable
+ container_dir_id is_hfs_volume is_mfs_volume mfs_take_item
+ is_disk_record same_gesture arm_own_drag startup_trash_folder
+ desktop_record container_shown record_by_handle next_item_record
+ FDROP_FINDWINDOW_SITE FDROP_OUTLINE_SITE FDROP_LAST_ROUTINE_SITE
+ FDROP_ACTION_ANSWERED
+ is_findwindow_call take_own_item"
+DRAGMGR="RECEIVE_HANDLER TRACKING_HANDLER count_drag_files
+ call_room_hook append_received_drop FDROP_ROOM_HOOK"
 # The records of the 1985-86 Finders are branches, not names; their one
 # word is the wrapper System 3 puts in front of the ROM routine.
-FINDER5="FDROP_ROMWRAP"
-ROM64K="trap_addr64 rom64_slot rom64_present rom64_encode FDROP_ROM64_FWW
- FDROP_ROM64_GMW"
-ROMPLUS="tramp_at tramp_passes tramp_reusable tramp_flush tramp_mark
- multifinder listed FDROP_ROMWRAP FDROP_TOOLTAB"
-# With BOTH routes off there is no sender, and these go as well: the
-# MFS files and folders are both routes'.  (FDROP_STEP is FDROP_DIAG's.)
-SENDER="patch_install patch_remove fdrop_look fdrop_answer over_panel
- window_at answer_start port_origin blk_next name_ends item_name fm_entry
- mfs_take mfs_folder queue_item same_pstr rec_of vol_name vol_online
- vcb_of vcb_vol tramp_write FDROP_GM FDROP_FW FDROP_FW_OLD FDROP_GM_OLD FDROP_TRAMP
- FDROP_BUSY FDROP_DRAGFP FDROP_DRAGRET FDROP_START FDROP_GEST FDROP_ACT
- FDROP_OVER FDROP_FIN FDROP_STATE FDROP_PEND FDROP_PENDAT FDROP_LASTN
- FDROP_SEQ FDROP_OVERFLOW FDROP_ENABLE"
+SYS_2_1="FDROP_SYS3_DRAG_WRAPPER"
+ROM_64K="rom64_trap_address rom64_table_entry rom64_table_present
+ rom64_encode_entry FDROP_ROM64_FINDWINDOW_WORD
+ FDROP_ROM64_GETMOUSE_WORD
+ rom64_reachable patch_install_rom64 patch_remove_rom64"
+ROM_PLUS="trampoline_at trampoline_passes_through trampoline_reusable
+ flush_caches trampoline_mark multifinder_running in_window_list
+ FDROP_SYS3_DRAG_WRAPPER FDROP_TRAP_TABLE
+ patch_install_table patch_remove_table"
+# With both sender switches (1.1 to 2.0, 3.3 to 6.0.8) off there is no
+# sender, and these go as well; the MFS handling is shared by both.
+# (FDROP_STEP belongs to FDROP_DIAG.)
+SENDER="patch_install patch_remove fdrop_findwindow_called
+ fdrop_getmouse_answer over_host_content window_at_point
+ answer_start_point port_origin next_handle_block block_ends_in_name
+ item_name_offset file_manager_lookup mfs_take_file mfs_take_folder
+ queue_item same_pstring finder_record_of volume_name volume_online
+ find_vcb vcb_name_and_sig trampoline_write_jump FDROP_GETMOUSE_PATCH
+ FDROP_FINDWINDOW_PATCH FDROP_FINDWINDOW_NEXT FDROP_GETMOUSE_NEXT
+ FDROP_TRAMPOLINE FDROP_PATCH_BUSY FDROP_DRAG_FRAME
+ FDROP_DRAG_FRAME_RETURN FDROP_DRAG_START FDROP_PRESS_TICKS
+ FDROP_TARGET_IS_SOURCE FDROP_RELEASED_OVER_HOST FDROP_FINAL_CALL
+ FDROP_DRAG_STATE FDROP_PENDING_COUNT FDROP_PENDING_AT
+ FDROP_LAST_DROP_COUNT FDROP_DRAGS_RECOGNISED FDROP_OVERFLOW
+ FDROP_PATCHES_ON
+ released_since_press reset_drag_state patch_remove_from_table"
 # The early route on the 64K ROM alone patches _GetMouse and nothing else.
-ONEPATCH="FDROP_FW FDROP_FW_OLD FDROP_ROM64_FWW"
+ONEPATCH="FDROP_FINDWINDOW_PATCH FDROP_FINDWINDOW_NEXT FDROP_ROM64_FINDWINDOW_WORD"
 
 names() {       # every defined name in a build with the given -D flags
     $CC -c -Os -fno-inline -std=c99 -m68000 -mpcrel -ffreestanding \
@@ -80,22 +97,25 @@ check() {       # check "what is off" "names that must be gone" -D...
     echo "check_switches: $label off: $(echo $list | wc -w) names gone, $(wc -l < "$OUT/off.txt") left"
 }
 
-check FDROP_ROM_ROUTE "$ROM_ROUTE" -DFDROP_ROM_ROUTE=0
-check FDROP_OWN_ROUTE "$OWN_ROUTE" -DFDROP_OWN_ROUTE=0
-check FDROP_RECEIVER  "$RECEIVER"  -DFDROP_RECEIVER=0
-check FDROP_FINDER5   "$FINDER5"   -DFDROP_FINDER5=0
-check FDROP_ROM64K    "$ROM64K"    -DFDROP_ROM64K=0
-check FDROP_ROMPLUS   "$ROMPLUS"   -DFDROP_ROMPLUS=0
-check "both routes" "$SENDER $ROM_ROUTE $OWN_ROUTE $ROM64K $ROMPLUS" \
-    -DFDROP_ROM_ROUTE=0 -DFDROP_OWN_ROUTE=0
-check "FDROP_OWN_ROUTE and FDROP_ROMPLUS" "$ONEPATCH $OWN_ROUTE $ROMPLUS" \
-    -DFDROP_OWN_ROUTE=0 -DFDROP_ROMPLUS=0
+check FDROP_SYSTEMS_1_1_TO_2_0   "$SYS_1_1"  -DFDROP_SYSTEMS_1_1_TO_2_0=0
+check FDROP_SYSTEMS_3_3_TO_6_0_8 "$SYS_3_3"  -DFDROP_SYSTEMS_3_3_TO_6_0_8=0
+check FDROP_DRAG_MANAGER         "$DRAGMGR"  -DFDROP_DRAG_MANAGER=0
+check FDROP_SYSTEMS_2_1_TO_3_2   "$SYS_2_1"  -DFDROP_SYSTEMS_2_1_TO_3_2=0
+check FDROP_ROM_64K              "$ROM_64K"  -DFDROP_ROM_64K=0
+check FDROP_ROM_PLUS_AND_LATER   "$ROM_PLUS" -DFDROP_ROM_PLUS_AND_LATER=0
+check "both sender switches" "$SENDER $SYS_1_1 $SYS_3_3 $ROM_64K $ROM_PLUS" \
+    -DFDROP_SYSTEMS_1_1_TO_2_0=0 -DFDROP_SYSTEMS_3_3_TO_6_0_8=0
+check "FDROP_SYSTEMS_3_3_TO_6_0_8 and FDROP_ROM_PLUS_AND_LATER" \
+    "$ONEPATCH $SYS_3_3 $ROM_PLUS" \
+    -DFDROP_SYSTEMS_3_3_TO_6_0_8=0 -DFDROP_ROM_PLUS_AND_LATER=0
 check "everything after Finder 1.1g and the 64K ROM" \
-    "$ONEPATCH $OWN_ROUTE $RECEIVER $ROMPLUS $FINDER5" \
-    -DFDROP_FINDER5=0 -DFDROP_OWN_ROUTE=0 \
-    -DFDROP_RECEIVER=0 -DFDROP_ROMPLUS=0
-check "all six" "$SENDER $ROM_ROUTE $OWN_ROUTE $RECEIVER $ROM64K $ROMPLUS $FINDER5" \
-    -DFDROP_ROM_ROUTE=0 -DFDROP_OWN_ROUTE=0 -DFDROP_RECEIVER=0 \
-    -DFDROP_ROM64K=0 -DFDROP_ROMPLUS=0 -DFDROP_FINDER5=0
+    "$ONEPATCH $SYS_3_3 $DRAGMGR $ROM_PLUS $SYS_2_1" \
+    -DFDROP_SYSTEMS_2_1_TO_3_2=0 -DFDROP_SYSTEMS_3_3_TO_6_0_8=0 \
+    -DFDROP_DRAG_MANAGER=0 -DFDROP_ROM_PLUS_AND_LATER=0
+check "all six" \
+    "$SENDER $SYS_1_1 $SYS_3_3 $DRAGMGR $ROM_64K $ROM_PLUS $SYS_2_1" \
+    -DFDROP_SYSTEMS_1_1_TO_2_0=0 -DFDROP_SYSTEMS_3_3_TO_6_0_8=0 \
+    -DFDROP_DRAG_MANAGER=0 -DFDROP_ROM_64K=0 \
+    -DFDROP_ROM_PLUS_AND_LATER=0 -DFDROP_SYSTEMS_2_1_TO_3_2=0
 [ $bad = 0 ] || { echo "check_switches: FAILED"; exit 1; }
 echo "check_switches: every build holds nothing of a switch that is off"

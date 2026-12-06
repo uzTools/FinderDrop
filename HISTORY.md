@@ -1,65 +1,45 @@
 # History: MacDrag, the probe that came before the library
 
-Before there was a drag library there was a question, and a throwaway
-control panel called **WProbe** built to answer it, under the working name
-**MacDrag**. This is that probe's notebook, kept as it was written between
-the first run and the day the sender went into the control panel it was
-built for. It records how the library's mechanisms were found — the
-hypotheses that were wrong, the bytes each stage cost, the false
-negatives — in the order they happened.
+Before the library there was a throwaway control panel called WProbe,
+built under the working name MacDrag to answer one question. This is its
+notebook, from the first run to the day the sender went into the control
+panel it was built for. It records how the library's mechanisms were
+found, in order, including the hypotheses that turned out wrong.
 
-**It is history, not reference.** The code has moved on since: names
-here are the probe's (`wp_track`, `patch.S`, `WProbe-min.bin`), sizes are
-the probe's builds, and where a fact still holds it is in `NOTES.md`,
-which is the index to believe. Where this disagrees with the code or with
-`NOTES.md`, this is the stale one. The "run" lines name the probe's own
-harness (`tools/probe.py`, `tools/vmac/`), which is not published.
+This file is history and is not kept up to date. `NOTES.md` is the
+current reference; where the two disagree, `NOTES.md` is right. Names in
+this file (`wp_track`, `patch.S`, `WProbe-min.bin` and so on) are those of
+the time and may no longer exist, and sizes are those of the probe's
+builds. The "run" lines name the probe's own harness (`tools/probe.py`,
+`tools/vmac/`), which is not published.
 
-What is changed from the notebook: the host program is not named, and
-references into that program's own files and design rules are written
-out as what they said. Nothing else.
+The notebook has been edited for length and readability. The host program
+is not named, and references to its files and design rules are replaced
+by what they said. Every result below was produced by a run; anything not
+recorded here was not measured.
 
----
-
-## What has actually been run, and where
-
-This file holds results. Nothing is a claim here unless a run produced it,
-and where a run bounds a claim, the bound is written down beside it. What
-is *not* here has not been measured.
+Unless stated otherwise, runs are on an emulated Macintosh Plus (Mini
+vMac) with 1 MB and System 6.0.8, using a stock `System6.hfv` stripped to
+System and Finder, with a folder named `Alpha` at the volume root and
+WProbe as the only control panel.
 
 ---
 
-## The question
+## 1. The question
 
-MacDrag exists to answer one thing before anything is built:
+Can code outside the Finder find out which file the user pressed on in a
+System 6 Finder window? If so, a drag sender for System 6 can be built
+from public API: the window says which folder, the folder's catalog says
+where each icon sits (`fdLocation`), and the mouse says which icon. If
+not, the only route is patching the Finder's own mouse handling.
 
-> When the user presses on an icon in a System 6 Finder window, can code
-> outside the Finder find out **which file that is**?
+## 2. A Finder window's refCon does not lead to its folder
 
-If it can, a Drag Manager for System 6 is reachable from public API — the
-window says which folder, the folder's catalog says where each file's icon
-sits (`fdLocation`), and the mouse says which icon. If it cannot, the only
-route left is patching the Finder's own mouse handling, which is a
-different project of a different size.
+Hypothesis: a System 6 Finder window's `WindowRecord.refCon` holds a
+working directory reference number for the folder it shows. It does not.
 
----
-
-## The hypothesis, and the answer
-
-**Hypothesis:** a System 6 Finder window's `WindowRecord.refCon` holds a
-working directory reference number for the folder the window shows.
-System 6 addresses folders by `wdRefNum` everywhere else, so it is where a
-Finder of that period would naturally keep one.
-
-**Answer: no. Falsified, twice over.**
-
-*Run:* Macintosh Plus, System 6.0.8, 1 MB, Mini vMac. Stock `System6.hfv`
-with the System Folder stripped to System and Finder, a folder named
-`Alpha` at the volume root, and WProbe as the only control panel. Two
-Finder windows opened by hand — the volume window `Macintosh` and the
-folder window `Alpha` — then the Control Panel from the Apple menu.
-
-*Where:* `tools/probe.py`, photographs in `build/run/`.
+Two Finder windows (`Macintosh`, the volume, and `Alpha`) were opened by
+hand, then the Control Panel.
 
 ```
 windows: 4
@@ -69,67 +49,40 @@ windows: 4
 3 "Clipboard"     k17  hid   rc=00000007  FF00 4011 2800 4011   none
 ```
 
-**The refCon is a pointer, not an identifier.** `0002A540` and `0002A578`
-are 56 bytes apart in the application heap, and the two Finder windows'
-values differ by exactly one allocation. Read as a `wdRefNum` every one
-returns `-35`, `nsvErr`; read as a directory ID on the boot volume every
-one returns `-43`, `fnfErr`.
+The refCon is a pointer into the application heap: `0002A540` and
+`0002A578` are 56 bytes apart, one allocation. Read as a `wdRefNum`, each
+returns `-35` (`nsvErr`); read as a directory ID on the boot volume, `-43`
+(`fnfErr`).
 
-**And there is no identifier one hop behind it either.** The first 64
-bytes of the block each refCon points at were searched for anything that
-*resolves* — every negative short tried as a `wdRefNum`, every long
-between 2 and 65535 tried as a directory ID, and a candidate counted only
-if the File Manager turned it into a folder **name**. `none`, on every
-window. The first eight bytes printed above are why: they are more
-pointers, into the same heap.
+The first 64 bytes of each block the refCon points at were then searched.
+Every negative short was tried as a `wdRefNum` and every long from 2 to
+65535 as a directory ID, and a candidate counted only if the File Manager
+turned it into a folder name that matched the window's title. Nothing
+matched on any window; the first eight bytes shown above are more
+pointers into the same heap.
 
-**What the run does not say.** It searched one hop and 64 bytes. A
-directory ID two allocations away would not have been found. So the
-bounded claim is: *the folder a System 6 Finder window shows is not
-reachable from the window record, nor from the first 64 bytes of the
-block the refCon points at.* That is enough to close the cheap route and
-not enough to prove the expensive one impossible.
+The search covered one hop and 64 bytes, so the bounded result is that
+the folder is not reachable from the window record or from the first 64
+bytes of the refCon's block. Resolving candidates to names, rather than
+accepting anything that looked like a directory ID, was deliberate: a
+plausible wrong answer is worse than none.
 
-**Why the search resolves rather than recognises.** A number that looks
-like a directory ID proves nothing — that is a plausible wrong answer,
-which is worse than none. Every candidate is turned back into a name, and
-the name is printed beside the window's own title, so a hit is only a hit
-if `Alpha`'s window says `Alpha`.
+## 3. A System 6 cdev needs a Finder bundle to be listed
 
----
+A Control Panel file holding `cdev`, `nrct`, `mach`, `DITL` and `ICN#`
+(all ID −4064, file type `cdev`) was not listed by the System 6.0.8
+Control Panel, which said "There are no Control Panel files in the System
+Folder." Bisecting showed that a signature resource matching the creator,
+an `FREF` for `'cdev'` and a `BNDL` tying them together make it appear.
+Adding only a second `ICN#` at ID 128 did not. Whether that `ICN#` is
+also required was not tested. The host program's own cdev, installed the
+same way, listed correctly, which showed the harness was sound.
 
-## Incidental: a System 6 cdev needs a Finder bundle to be listed at all
+## 4. A trap patch on the File Manager reveals each window's folder
 
-Not the question, and it cost two runs, so it is written down.
-
-A Control Panel document holding `cdev`, `nrct`, `mach`, `DITL` and `ICN#`
-— all at ID −4064, all correct, file type `cdev` — was **not listed** by
-the System 6.0.8 Control Panel. The alert is *"There are no Control Panel
-files in the System Folder."*, which reads as the file being absent rather
-than being rejected.
-
-*Bisected:* adding a signature resource matching the file's creator, an
-`FREF` for `'cdev'` and a `BNDL` tying them together makes it appear.
-Adding only a second `ICN#` at ID 128 does not. So **the signature / FREF
-/ BNDL trio is what the Control Panel requires**; whether the `ICN#` at
-128 is also needed was not separately tested, and it is cheap to keep.
-
-*How it was found:* the host program's own cdev was installed through this same
-harness and listed correctly, which is what proved the harness sound and
-moved the search to the resource fork. Bisecting against a known-good file
-was worth more than reading about it.
-
----
-
-## The hard way: watching the Finder through a trap patch. **It works.**
-
-Three probes failed to find the folder by asking (above). This one finds
-it by watching, and the result is positive.
-
-*Run:* same machine and disk. The order is the experiment and it is the
-opposite of the runs above — the Control Panel is opened **first**, which
-is when the patch installs, and only then is the Finder asked to open
-windows. `tools/probe.py`, photographs in `build/run/`.
+Watching works where asking failed. With the Control Panel opened first
+(which installs the patch) and Finder windows opened afterwards, a patch
+on `_HFSDispatch` logged:
 
 ```
 windows: 4
@@ -147,90 +100,47 @@ old=000087B4 all=17 cat=17
  ...
 ```
 
-**The Finder announces the folder, on a public trap, with a directory ID.**
-Opening a window is `_HFSDispatch` selector 9 — `PBGetCatInfo` — first
-with `ioFDirIndex = -1` on the folder itself, then `1, 2, 3 …` walking its
-contents, one call per item. That shape is distinctive: it is how "a
-window is being opened" is told from other File Manager traffic.
+Opening a window is `_HFSDispatch` selector 9 (`PBGetCatInfo`), first with
+`ioFDirIndex = -1` on the folder itself and then `1, 2, 3 …` over its
+contents. Directory ID `0xDB` (219) resolves to `Alpha`, the title of the
+window that appeared. So the folder a window shows can be learned from
+outside the Finder with published traps only.
 
-**And it resolves to the right name.** `0x000000DB` is 219, which
-`PBGetCatInfo` names **`Alpha`** — and `Alpha` is the title of the window
-that appeared. Not directory ID 2, which is every HFS volume's root and
-the false positive the earlier scan produced; a distinct ID read from a
-known offset in a known parameter block.
+Two things were still open: tying the burst of calls to a specific
+`WindowPtr`, and the cost of a resident `INIT`, since a control panel's
+patch lives only while the panel is open.
 
-**What this proves, exactly.** The fact a drag sender needs — which folder
-a Finder window shows — is obtainable from outside the Finder, using only
-published traps, with no Finder internals in it. Combined with
-`fdLocation`, which puts each file's icon at a known point in that folder,
-the press-to-file mapping is reachable.
+Two runs first reported `cat=0` falsely:
 
-**What it does not prove.** Two things, and neither is small:
+- The panel drew on `nulDev`, and drawing emptied the log ring several
+  times a second, including while the Finder opened the window.
+- Coming to the front sends an update and an activate together. The first
+  read emptied the ring and the photographed redraw showed it empty.
 
-- *The pairing.* This shows a burst of calls and, separately, a window
-  that appeared. Nothing here ties the burst to that specific
-  `WindowPtr`. A second patch on `_NewWindow` / `_GetNewWindow` would do
-  it, and the check is already available — resolve the directory ID to a
-  name and compare it with the window's title, which is what these runs
-  print side by side.
-- *The vehicle.* This is a control panel, and the patch lives exactly as
-  long as the panel is open, which is what makes it safe. The real thing
-  is an `INIT`: resident code in the System 6 system heap, patching the
-  File Manager for the whole session. That is a different set of costs
-  and none of them is measured here.
+A second counter that is never cleared separated the two cases:
+`all=12 cat=0` means the patch runs and the filter is wrong.
 
-### Two false negatives, both of which photographed as "nothing happened"
+Platform facts learned on the way:
 
-Worth more than the positive result, because each one produced a clean
-screen with a zero on it and no hint that the run was broken.
-
-1. **`nulDev` drew, and drawing drained the ring.** A desk accessory gets
-   periodic time whether or not it is in front, so the panel was taking
-   and clearing the log several times a second — including throughout the
-   moment the Finder was opening the window. Reported `cat=0`.
-2. **Coming to the front draws twice.** An update and an activate arrive
-   together, and a read that cleared handed the first one everything and
-   the second one an empty ring. The photograph is of the second.
-   Reported `cat=0` again, for a different reason.
-
-What separated "no calls" from "no patch" was a second counter that is
-incremented on every call and never cleared: `all=12 cat=0` says the patch
-is running and the filter is wrong, where `cat=0` alone says nothing at
-all. **A zero needs a witness.**
-
-### Platform facts this cost
-
-- **`tst` has no PC-relative form on a 68000.** That addressing mode
-  arrived with the 68020. `tst.w WP_ENABLE(%pc)` assembles nowhere; read
-  the flag into a register that is already saved.
-- **`NGetTrapAddress` and `NSetTrapAddress` are library glue.** A code
+- `tst` has no PC-relative form on a 68000 (that arrived with the
+  68020), so `tst.w WP_ENABLE(%pc)` does not assemble. Load the flag into
+  a saved register.
+- `NGetTrapAddress` and `NSetTrapAddress` are library glue; a code
   resource that links no library gets `undefined reference to
-  NGETTRAPADDRESS`. `GetOSTrapAddress` and `SetOSTrapAddress` are the raw
-  traps, are inline, and are one instruction each. `_HFSDispatch` is
-  trap word `0xA260`; bit 11 clear makes it an OS trap, addressed by its
-  low byte, `0x60`.
-- **`ProcPtr` is a pointer to a struct, not a function pointer**, in these
-  headers — so `(ProcPtr)&some_function` is a function-to-object
-  conversion and `-pedantic` refuses it. Declare the patch as `extern
-  unsigned char WP_PATCH[]`; it is never called from C, only installed.
+  NGETTRAPADDRESS`. `GetOSTrapAddress` and `SetOSTrapAddress` are inline
+  traps. `_HFSDispatch` is trap word `0xA260`; bit 11 clear makes it an
+  OS trap, addressed by its low byte `0x60`.
+- In these headers `ProcPtr` is a pointer to a struct, so
+  `(ProcPtr)&some_function` is refused by `-pedantic`. The patch is
+  declared `extern unsigned char WP_PATCH[]`; it is installed, never
+  called from C.
 
----
+## 5. Pairing a folder with its window needs no second patch
 
-## The pairing, and it needs no second trap patch
-
-The run above left one thing open: a burst of calls, and separately a
-window that appeared, with nothing tying them together. That is now
-closed, and the way it closed is worth the write-up, because the first
-attempt at it gave a wrong-looking answer that was actually the clue.
-
-**First attempt.** Record the head of `WindowList` (low memory `0x09D6`)
-at each selector-9 call. It came back as the window that was in front
-*before* — Alpha's burst reported the Macintosh window, and the Macintosh
-window's burst reported the Control Panel. That is not noise: **the Finder
-reads the folder first and creates the window afterwards.**
-
-**So record the head on every call, not only the ones carrying a folder.**
-Then the change shows up on the calls that follow the burst:
+Recording the head of `WindowList` (low memory `0x09D6`) on each
+selector-9 call gave the window that was in front before: the Finder
+reads the folder first and creates the window afterwards. Recording the
+head on every call shows the change on the calls after the burst:
 
 ```
 windows: 4
@@ -249,61 +159,28 @@ windows: 4
  s9 w=0002AF2A i=7  Macintosh  <- during it
 ```
 
-`0002A768` is the window titled **Alpha**; `0002A6BC` is the one titled
-**Macintosh**. Both pairs agree with their titles.
+The rule: a burst is `PBGetCatInfo` with `ioFDirIndex = -1` on a
+directory, then `1, 2, 3 …` on the same one. The head of `WindowList`
+during the burst is the old front window; the head on the next call is
+the window the burst belongs to. Resolving the directory ID to a name and
+comparing it with that window's title catches a wrong pairing.
 
-**The rule, stated so it can be implemented:** a burst is `PBGetCatInfo`
-with `ioFDirIndex = -1` on a directory followed by `1, 2, 3 …` on the
-same one. The head of `WindowList` during the burst is the *old* front
-window; the head on the next call after it is the window that burst
-belongs to. Resolve the directory ID to a name and compare it with that
-window's title — a wrong pairing fails that, and it is free.
+The Finder calls `PBGetWDInfo` (selector 7) twice right after creating
+the window, so the same patch sees the new head. No patch on `_NewWindow`
+or `_GetNewWindow` is needed. That matters because seeing a Toolbox
+trap's result needs a tail patch, which must stash the return address and
+is not reentrant.
 
-**And the Finder hands us the "after" for nothing.** It calls
-`PBGetWDInfo` — selector 7 — twice immediately after creating the window,
-so the same patch that watches for the burst is called again once the
-window exists. **No patch on `_NewWindow` or `_GetNewWindow` is needed**,
-which is the expensive one: a Toolbox trap has to be tail-patched to see
-its result, and a tail patch has to stash the caller's return address
-somewhere, which is not reentrant.
+The chain is then: `FindWindow` gives the window, the table gives its
+folder, `PBGetCatInfo` over the folder gives each `fdLocation`, and
+`fdLocation` plus the mouse gives the file. Still untested at this point:
+scrolled windows, and any Finder other than 6.1.x on System 6.0.8.
 
-**What this completes.** The chain a drag sender needs is now unbroken and
-every link is published API:
+## 6. A point in a window names the file under it
 
-1. mouse-down → `FindWindow` gives the `WindowPtr`;
-2. the table above gives that window's directory ID;
-3. `PBGetCatInfo` over that directory gives each file's `fdLocation`;
-4. `fdLocation` plus the mouse position gives the file.
-
-**What is still not done.**
-
-- *The vehicle.* All of this is a control panel, where the patch lives
-  exactly as long as the panel is open. The real thing is an `INIT`:
-  resident code in the System 6 system heap, patched for the session,
-  holding a table that grows with every window opened. None of that cost
-  is measured, and on this machine that heap is the scarce thing.
-- *Step 4 is arithmetic nobody has done here.* `fdLocation` is in the
-  folder's own coordinate space; turning a mouse point into it needs the
-  window's scroll position and content origin, which are constants to be
-  measured rather than derived.
-- *One Finder.* Everything here is Finder 6.1.x on System 6.0.8. Whether
-  7.0.1's Finder reads a folder the same way is untested — and it matters
-  less there, since 7.5 has a real Drag Manager.
-
----
-
-## Step 4: a point in a window, and the file whose icon is under it
-
-The last link. Given the window-to-folder table above, the panel reads the
-global mouse, finds the Finder window under it, enumerates that window's
-folder, and names the file whose icon contains the point.
-
-*Run:* same machine and disk. The Control Panel is opened first, then the
-volume window, and then the pointer is **parked on an icon and
-photographed there** — `tools/probe.py --hover 62,105`. The hit line
-redraws on null events, so nothing has to be clicked and the panel is
-naming a file in somebody else's window with nothing but the pointer's
-position to go on.
+The panel reads the global mouse, finds the Finder window under it,
+enumerates the paired folder and names the item whose icon contains the
+point. With the pointer parked on an icon (`--hover 62,105`):
 
 ```
 mouse 62,105 loc 32,15 "Macintosh"
@@ -315,90 +192,43 @@ mouse 62,105 loc 32,15 "Macintosh"
 > 22,-1 System Folder
 ```
 
-`>` is the hit. The pointer was on the **System Folder** icon, and that is
-what came out.
+The pointer was on System Folder. `build_pairs` applied the pairing rule
+in code to produce the pair used.
 
-**And the table was applied rather than eyeballed.** `build_pairs` runs
-the rule from the section above over the ring — GetCatInfo carries the
-head as it was before the window existed, so the window is the head on the
-first later call where it changed — and produced the pairing that let this
-folder be enumerated at all. The rule is code now, not an observation.
+Measured facts:
 
-**What was measured, and had been assumed:**
+- `fdLocation` is the icon's top-left in the window's local coordinates.
+  System Folder is at `22,-1`; the local point `32,15` lies inside
+  `22,-1`–`54,31`. The window was not scrolled; that case is untested.
+- Global to local needs no `SetPort`: `portBits.bounds` holds the negated
+  global origin, so `local = global + bounds.topLeft`.
+- A folder's position is in `ioDrUsrWds.frLocation`, a file's in
+  `ioFlFndrInfo.fdLocation`, at different offsets in the same union.
+  `ioFlAttrib` bit 4 says which applies.
+- `0,0` means "never placed". `Alpha`, made by `hfsutils`, reads `0,0`
+  although the Finder drew it at about x=110. Two unplaced items cannot
+  be told apart.
+- The enumeration returns invisible items such as `Desktop`; they must be
+  skipped (`fInvisible`, `fdFlags` bit 14).
 
-- **`fdLocation` is the icon's top-left, in the window's own local
-  coordinates.** `System Folder` is at `22,-1`; the pointer's local
-  position is `32,15`, which is inside `22,-1` to `54,31`. No scroll
-  correction was needed because the window was not scrolled — that case is
-  untested.
-- **Global to local needs no port change.** A `GrafPort`'s
-  `portBits.bounds` carries the negation of its global origin, so
-  `local = global + bounds.topLeft` reads another window's coordinate
-  system without calling `SetPort` on somebody else's window.
-- **A folder's position is in `ioDrUsrWds.frLocation`, a file's in
-  `ioFlFndrInfo.fdLocation`,** and they are at different offsets inside
-  the same union. `ioFlAttrib` bit 4 says which.
-
-**Two things the run exposed that a design would have missed:**
-
-- **`0,0` means "not placed", and the Finder does not write it back until
-  it has to.** `Alpha` reads `0,0` here — it was made by `hfsutils` and
-  has never had a position assigned — and yet the Finder had drawn its
-  icon at about x=110 on screen. So for an item the Finder auto-placed,
-  `fdLocation` and where the icon actually is do not agree. Files a user
-  has ever moved are fine; freshly-created ones are not, until the window
-  is saved. **Two unplaced items also both read `0,0`,** so they cannot
-  be told apart at all.
-- **The enumeration returns invisible items.** `Desktop` is in the list.
-  Anything real has to skip `fInvisible`, `fdFlags` bit 14.
-
-Neither is fatal and both are the kind of thing that turns into a bug
-report rather than a design note if it is not found on the machine.
-
-## What it costs, as a cdev
-
-Measured, because that is the currency here — a cdev's code is loaded into
-the System 6 system heap.
-
-| | bytes |
+| `WProbe.cdev` code resource | bytes |
 |---|---|
-| `WProbe.cdev`, code resource, before step 4 | 2003 |
-| `WProbe.cdev`, code resource, with step 4 | 3152 |
-| **step 4** | **1149** |
-| of which `patch.o`, the trap patch and its 242-byte ring | 332 |
+| before step 4 | 2003 |
+| with step 4 | 3152 |
+| step 4 alone | 1149 |
+| of which `patch.o` (trap patch and 242-byte ring) | 332 |
 
-For scale: the host program's whole control panel — a list, Standard File, a
-driver install, an HFS and HFS+ capture — is about 27 KB of code
-resource, and its Install scan alone cost 1008 bytes.
+The host program's whole control panel was then about 27 KB, and its
+Install scan alone 1008 bytes. These figures are for a code resource
+loaded only while the panel is open; a resident `INIT` with a table that
+grows per window had not been measured.
 
-**But the cdev number is not the number that matters**, and it is worth
-being plain about that. This is all measured in a code resource that is
-loaded when the panel opens and thrown away when it closes, which is why
-it is safe and why it is cheap. What the real thing costs is an `INIT`:
-the same code, resident for the session, plus a table that grows by one
-entry for every window opened and is never freed. That has not been
-built or measured, and the floor is a machine where the system heap has
-room for one mounted volume.
+## 7. A head patch on `_FindWindow` catches the press
 
----
-
-## The trigger: seeing the press, and naming the file from it
-
-The chain so far started from wherever the pointer happened to be. What a
-drag sender needs is the **mouse-down**, at the moment the Finder is about
-to make sense of it.
-
-**`_FindWindow` is the place, and the reason is that its point is an
-argument.** The Finder calls it on every mouse-down before deciding what
-the click means. Being an argument, the point is on the stack on the way
-in, so this is a **head** patch: read it and chain. `_GetNextEvent` was
-the obvious alternative and is worse — the event record is filled in by
-the trap, so seeing it means tail-patching, which means stashing the
-caller's return address somewhere, which is not reentrant.
-
-*Run:* Control Panel opened first, volume window opened, then a real click
-on the System Folder icon at global 62,105, then the Control Panel brought
-back. `tools/probe.py --press 62,105 --hover 110,105`.
+The Finder calls `_FindWindow` on every mouse-down, and the point is an
+argument on the stack, so a head patch can read it and chain.
+`_GetNextEvent` would need a tail patch. Run: `--press 62,105 --hover
+110,105`.
 
 ```
 over 110,105 "Macintosh" > (nothing)
@@ -410,136 +240,55 @@ presses: 8
  60,106 "Macintosh" > System Folder
 ```
 
-**Press to file, end to end**, with every link published: `_FindWindow`
-gives the point, the window list gives the window, the trap-patch table
-gives its folder, `PBGetCatInfo` gives the contents, `fdLocation` gives
-the icon. (60,106 rather than 62,105 is the emulator's relative pointer
-landing a pixel or two off; the harness aims, the machine decides.)
+Press to file works end to end with published calls. (60,106 against
+62,105 is the emulator's relative pointer landing off by a pixel or two.)
 
-**Two things the run says that were not designed for:**
+- One click produces at least eight `_FindWindow` calls, filling the
+  eight-entry ring. A sender must act on the transition, not on each
+  call.
+- `(nothing)` at 110,105 is correct: that is `Alpha`, which is at `0,0`
+  and now skipped. Unplaced items cannot be picked up; items a user has
+  moved can.
 
-- **One click produces at least eight `_FindWindow` calls.** The ring
-  holds eight and every one of them is the same press — it filled before
-  the Apple-menu click that followed could get in. So a sender cannot
-  treat a call as an event; it has to debounce, or act on the transition
-  rather than the call.
-- **`over 110,105 … > (nothing)` is the correct answer and looks like a
-  failure.** That is where `Alpha`'s icon is drawn, but `Alpha` has
-  `fdLocation` `0,0` — never placed — and unplaced items are now skipped
-  rather than reported at the origin. So the limitation found in step 4 is
-  visible here as what it actually costs: an item the Finder auto-placed
-  cannot be picked up. Files a user has ever moved are fine.
+The trigger cost 254 bytes (mostly the second patch and its 34-byte press
+ring), bringing the code resource to 3406.
 
-Invisible items are skipped too — `fdFlags` bit 14 — because the
-enumeration returns the Desktop file among the rest and a drag that picked
-that up would be picking up something the user cannot see.
+## 8. A head patch can hold the mouse and track the drag
 
-## Cost, as a cdev, running total
-
-| | code resource |
-|---|---|
-| window-list probe only | 2003 |
-| + step 4, the point-to-file mapping | 3152 |
-| + the `_FindWindow` trigger | 3406 |
-
-The trigger is **254 bytes**, most of it the second patch and its 34-byte
-press ring; the resolution code was already there and is simply pointed at
-a different point. The caveat from the section above is unchanged and is
-the important half: this is a code resource that is loaded when the panel
-opens and thrown away when it closes. An `INIT` holding a table that grows
-per window is a different measurement, and it has not been taken.
-
----
-
-## Taking the mouse: the first thing here that is not observation
-
-Everything above watches. This step **takes the drag**: the `_FindWindow`
-patch, on a press that lands on a file, keeps the mouse until the button
-comes up, drawing a mark that follows it. The Finder does not see the
-drag at all until it is over.
-
-*Run:* `tools/probe.py --disk-icon 475,45 --drag 62,105,250,318` — press
-on the System Folder icon, hold, move in eight steps, **photograph while
-still held**, release, then read the panel.
+On a press that lands on a file, the `_FindWindow` patch now keeps the
+mouse until the button comes up, drawing a mark that follows it. Run:
+`--disk-icon 475,45 --drag 62,105,250,318`, photographed while held.
 
 ```
 drags: 1 mb=5 btn=5 it=-7957 mv=8
  62,105 "Macintosh" > System Folder -> 250,318
 ```
 
-- **`mv=8`** — the loop saw exactly the eight positions the harness moved
-  through. It followed the pointer.
-- **`-> 250,318`** — the drop point is exactly where the pointer was taken,
-  which it could only know by tracking.
-- **`it=-7957`** is 57579 in a signed short, and the overflow is left as it
-  came out rather than widened: the number wanted was "did it spin", and
-  it did.
-- The mid-drag photograph shows an inverted block at the pointer with the
-  cursor cut out of it.
+`mv=8` matches the eight steps the harness moved through, and the drop
+point matches the release point. `it=-7957` is 57579 iterations,
+overflowed in a signed short. The photograph shows an inverted block at
+the pointer. The head patch returns afterwards, so the Finder then sees a
+click with the button already up and treats it as a selection.
 
-**What it deliberately does not do is stop the Finder.** A head patch
-returns, so the Finder then handles a click whose button is already up and
-treats it as a plain selection. Suppressing that means consuming the
-event rather than watching the trap, and that is a different step.
+Four early versions looked as if they worked:
 
-### Four things that went wrong first, all of which photographed as success
+1. Without a button check, every `_FindWindow` call from any event loop
+   (the panel's own included) was recorded as a drag: 10747 of them.
+2. An iteration bound expired part-way through a held drag on the
+   emulator, which runs faster than a Plus. The bound is now in ticks.
+3. The Window Manager port's `visRgn` is the gray region (the desktop
+   with all windows cut out), so nothing drawn over windows showed.
+   `OpenPort` on a local `GrafPort` gives the whole screen.
+4. A one-pixel XOR frame over the 50% desktop pattern is invisible.
+   `InvertRect` on the block shows; a real sender would draw the icon's
+   mask.
 
-1. **No button check.** `_FindWindow` is called by event loops that are
-   not handling a press — the panel's own among them — so a press point
-   arrives constantly with the button up. Every one resolved to a file and
-   was recorded as a drag from a point to itself: **10747 drags**. *The
-   trap is not the event; the button is what says this one is.*
-2. **An iteration bound is not a time bound.** Two million iterations of
-   two Toolbox calls is one length of time on a Macintosh Plus and quite
-   another on an emulator running as fast as the host allows. It expired
-   part-way through a drag that was still held, rubbed the mark out, and
-   the run looked like it had never tracked. It had — the drop point was
-   already right. Now bounded in **ticks**, which means the same thing on
-   both.
-3. **The Window Manager port draws nothing you can photograph.** It was
-   the obvious choice — a drag is the one thing not confined to anybody's
-   window — and its `visRgn` is the **gray region**: the desktop with
-   every window cut out. Correct for the Window Manager, useless here.
-   `OpenPort` on a local `GrafPort` gives the screen and a `visRgn` to
-   match.
-4. **A one-pixel XOR frame over a fifty-percent desktop pattern is
-   invisible**, on screen and in a screenshot. `InvertRect` on the whole
-   block is unmistakable and rubs itself out the same way. Even so,
-   inverting a 50% dither mostly yields the same dither in the opposite
-   phase — a real sender would draw the icon's mask, not a rectangle.
+Taking and tracking the drag cost 1244 bytes; code resource 4650.
 
-Two of these produced a clean screen and a plausible number, which is the
-same failure mode as the ring-clearing bugs earlier: **the run reports
-something, and the something is not about the question.**
+## 9. A drop on the control panel's own window is recognised
 
-## Cost, as a cdev, running total
-
-| | code resource |
-|---|---|
-| window-list probe only | 2003 |
-| + step 4, the point-to-file mapping | 3152 |
-| + the `_FindWindow` trigger | 3406 |
-| + taking and tracking the drag | 4650 |
-
-Taking the drag is **1244 bytes**. The whole thing — window-to-folder
-table, point-to-file, trigger, and a drag that follows the mouse and knows
-what it is carrying — is **4650 bytes** of code resource.
-
-The caveat has not changed and is still the important half: this is loaded
-when the panel opens and thrown away when it closes. The `INIT` that would
-do it for real is resident, holds a table that grows per window, and has
-not been built or measured.
-
----
-
-## The receiving half, and the thing this project was for
-
-The sender holds the mouse; when it lets go it looks at what is
-underneath. Any window, not only the Finder's — which is the whole point.
-
-*Run:* `tools/probe.py --disk-icon 475,45 --drag 62,105,300,200` — the
-same press on the System Folder icon, but let go **inside the Control
-Panel's own window**.
+The same drag, released inside the Control Panel (`--drag
+62,105,300,200`):
 
 ```
 drags: 1 mb=7 btn=7 it=352 mv=8
@@ -547,434 +296,198 @@ drags: 1 mb=7 btn=7 it=352 mv=8
  dropped System Folder on "Control Panel" k-16 = us
 ```
 
-**A file dragged out of a Finder window and dropped on a control panel,
-on System 6.0.8, which has no Drag Manager** — and the panel knows which
-file it is. That is the thing the host program wanted and
-cannot have on its floor target, arrived at from the other direction:
-instead of a receiver registering with a Drag Manager, the sender that is
-already holding the mouse looks at where it let go.
+A file dragged from a Finder window was dropped on a control panel under
+System 6.0.8, which has no Drag Manager, and the panel knew which file.
+No registration is needed: the sender looks at the window under the
+release point, and `windowKind` is negative for a desk accessory's window
+and 16 for the Finder's. The report line ran two characters past the
+panel's right edge and was left so.
 
-No registration, no flavours, no handlers. `windowKind` is negative for a
-desk accessory's window and 16 for the Finder's, so nothing has to be
-told which window is whose.
+`it=352` against 57579 for a similar hold over the desktop: the loop's
+time goes to `InvertRect`, which is much slower over the panel's text.
+Iterations measure drawing cost, which is why the bound is in ticks.
 
-*One cosmetic thing left as it is:* the line runs off the right edge of
-the panel at the last two characters. Recorded rather than fixed, because
-fixing it means changing code that has been run and not running it again.
-
-*And one number worth not chasing:* `it=352` here against `it=57579` for
-the drag that ended on the desktop, over the same wall-clock hold. The
-loop spends its time in `InvertRect`, and inverting a block over the
-panel's dense text is far slower than over the desktop pattern. The
-iteration count measures drawing cost, not time — which is exactly why
-the loop's bound was moved to ticks.
-
-## Cost, as a cdev — final for this stage
-
-| | code resource |
+| code resource | bytes |
 |---|---|
 | window-list probe only | 2003 |
-| + step 4, the point-to-file mapping | 3152 |
-| + the `_FindWindow` trigger | 3406 |
-| + taking and tracking the drag | 4650 |
-| + the receiving half | 5211 |
+| + point-to-file | 3152 |
+| + `_FindWindow` trigger | 3406 |
+| + taking and tracking | 4650 |
+| + receiving | 5211 |
 
-**5211 bytes of code resource** for the whole chain: the window-to-folder
-table built by watching the File Manager, a press caught before the Finder
-sees it, the file under it named from `fdLocation`, the mouse held and
-followed, and the drop resolved to whatever window it landed on.
+## 10. The sender allocates nothing in the system heap
 
-For scale, the host program's entire control panel is about 27 KB.
-
-The caveat is unchanged and is still the half that matters: all of this is
-loaded when the panel opens and thrown away when it closes, which is why
-the trap table never holds a pointer into a resource that is not there.
-The `INIT` that would do it for a whole session — resident, with a table
-that grows per window — has not been built and has not been measured.
-
----
-
-## What it costs in the heap — asked because the host program might take it
-
-The sizes above are the code resource, which is not the same question.
-This is the heap.
-
-### Nothing is allocated in the system heap at all
-
-*Measured.* The panel records `FreeMemSys` and `MaxBlockSys` when the
-patches go in and prints them beside the current values. After a complete
-drag — press caught, folder walked, mouse held, mark drawn, drop resolved:
+`FreeMemSys` and `MaxBlockSys` recorded at install and after a complete
+drag:
 
 ```
 sysfree=00003C92 max=00003BB0
  at install=00003C92/00003BB0
 ```
 
-**Byte-identical.** 15506 free, largest block 15280, before and after.
-Everything the sender needs is either inside the code resource or on the
-caller's stack, so the heap cost is the code and nothing else.
+Identical: 15506 free, largest block 15280. The only allocation is
+`OpenPort`'s two regions, in the front application's heap, freed by
+`ClosePort` in the same call.
 
-The one allocation anywhere is `OpenPort`, which makes two regions — and
-that is in the **front application's** heap, not the system heap, and
-`ClosePort` gives them back within the same call.
-
-### The code, measured by two links rather than apportioned
-
-Per-function sizes cannot answer this: the compiler inlines across exactly
-the boundary in question. So the same sources are linked twice, once with
-the diagnostic report compiled out — `make minimal` — and the report-free
-build was **run and confirmed to drag** before its size was quoted.
+Code size was measured by linking twice, with and without the diagnostic
+report (`make minimal`); the report-free build was run and dragged before
+its size was quoted.
 
 | | bytes |
 |---|---|
-| **the sender alone** — patches, table, point-to-file, drag, drop | **2392** |
-| with the probe's report on top | 5555 |
+| sender alone (patches, table, point-to-file, drag, drop) | 2392 |
+| with the probe's report | 5555 |
 
-Of the 2392, `patch.S` is 564: both trap patches and all their storage.
-The resident buffers inside that are about 400 bytes — the GetCatInfo ring
-242, the press ring 34, the drag record 18, the drop record 84, and the
-saved trap addresses and flags.
+Of the 2392, `patch.S` is 564, including about 400 bytes of resident
+buffers: GetCatInfo ring 242, press ring 34, drag record 18, drop record
+84, plus saved trap addresses and flags.
 
-### The transient cost, which is stack and not heap
+`wp_track`'s stack frame was about 750 bytes (ring snapshot 240,
+`GrafPort` 108, `Str255` 256, `CInfoPBRec` 108, pair table 32), spent on
+whatever stack the Finder's event loop uses. `FreeMemSys` cannot show it.
 
-`wp_track`'s frame is about **750 bytes**: the ring snapshot 240, a
-`GrafPort` 108, a `Str255` 256, a `CInfoPBRec` 108, the pair table 32. It
-runs on whatever stack the Finder's event loop is on, inside a trap patch.
-That is the number to look at twice before this goes anywhere near the
-floor — it is not heap, so `FreeMemSys` will never show it.
+For the host program no `INIT` is needed: the user drags onto the panel,
+so the panel is open whenever the patches are needed. The cost there is
+about 2.3 KB of System 6 system heap while the panel is open (2392 less
+formatting helpers the host already has) plus about 750 bytes of stack
+during a drag. For comparison, parking the host's write path freed 3280
+bytes, of which `DRVR` code was 2798. The host's rule required a run at
+its 1 MB floor inside the host program before this was believed; WProbe
+ran at that floor but without the host's driver, list, Standard File and
+capture.
 
-Two of those are avoidable if it matters: the snapshot exists so the ring
-can be read without the patch writing underneath it, and could be read in
-place with the patch switched off; the `GrafPort` is only needed while
-drawing.
+## 11. Applying the pairing rule inside the patch: 2392 to 1872 bytes
 
-### What this means for the host program specifically
+The pairing rule moved from logging plus `build_pairs` into the patch: on
+`ioFDirIndex == -1` remember the folder and the front window; on a later
+call where the front window has changed, record the pair. Four slots are
+written round-robin and read newest first, so no duplicate check is
+needed.
 
-**The `INIT` caveat does not apply to the host program's use case**, and that is
-the finding worth having. Everything above lives exactly as long as the
-control panel is open — which is why the trap table never holds a pointer
-into a resource that is not loaded. For that program it is not a limitation
-at all: the user opens the panel and drags images onto it, so the panel is
-open by definition. No resident code, no session-long table, no `INIT`.
-
-So the bill is **about 2.3 KB of System 6 system heap while the panel is
-open** — 2392 less the hundred-odd bytes of formatting helpers the host
-already has — plus 750 bytes of stack during a drag, plus
-nothing else.
-
-For scale, in the host program: parking its write path freed 3280 bytes,
-of which its `DRVR` code was 2798; its Install scan cost 1008. This is
-between them, and larger than either.
-
-**It has not been run at the 1 MB floor as part of the host program**,
-and the host's own rule says that is the run that decides it: anything that
-grows a resident structure gets a run at the floor before it is believed,
-and a cdev's code is loaded into that heap too. WProbe's own runs are at
-the floor, but WProbe is not carrying a driver, a list, Standard File and
-a capture.
-
----
-
-## Going lower
-
-Asked for, and the answer is yes: **2392 → 1872 bytes**, and the stack
-frame with it. Both builds were re-run and both still drag.
-
-### The big one: apply the pairing rule where the calls are
-
-The window-to-folder rule used to be *logged* — twenty File Manager calls
-into a ring, snapshotted onto the panel's stack, and walked by
-`build_pairs` to find the head change. The rule is small enough to apply
-in the patch itself: on `ioFDirIndex == -1`, remember the folder and the
-front window; on any later call where the front window has changed,
-record the pair. Four slots written round, read newest-first, and no
-duplicate detection anywhere — the search order does that.
-
-That deleted, together:
-
-| | bytes |
+| removed | bytes |
 |---|---|
 | the 20-entry ring | 242 |
 | `build_pairs` | 252 |
 | `ring_take` | 76 |
-| the stack snapshot it needed | 240 (stack) |
-| against new assembly | +40 |
+| the stack snapshot | 240 (stack) |
+| new assembly | +40 |
 
-It is also simply righter. The rule is now in one place, stated once, and
-there is no window between logging a call and interpreting it in which the
-patch can write underneath the reader.
-
-### Two smaller ones
-
-- **The button is read once, not twice.** Both readings existed because
-  the guard first reported no drags and there was no way to tell a button
-  that was up from a trap answering wrongly. They agreed, 25 and 25, so
-  the check has done its job and the cheaper reading stays. The four drag
-  counters — `mb`, `it`, `mv` — are guarded into the diagnostic build.
-- **`Str255` is 224 bytes of stack nobody uses.** An HFS name is at most
-  31 characters, so 40 bytes is the buffer. This runs on the Finder's
-  event-loop stack inside a trap patch, which is why it was worth doing.
-
-### Where it stands
+It also removes the window in which the patch could write under a reader.
+Two smaller cuts: the button is read once (two readings had agreed, 25 and
+25), with the `mb`, `it` and `mv` counters moved into the diagnostic
+build; and the name buffer shrank from a `Str255` to 40 bytes, since an
+HFS name is at most 31 characters.
 
 | | bytes |
 |---|---|
-| **the sender alone** | **1872** |
-| with the diagnostic report | 4632 |
+| sender alone | 1872 |
+| with diagnostic report | 4632 |
+| `wp_track` (press, folder, file, hold, track, drop) | 920 |
+| `patch.S` (both patches, ~156 of storage) | 396 |
+| `WP_CDEV_MAIN` (install, remove, dispatch) | 236 |
+| one-line report | 254 |
+| entry branch | 4 |
 
-and inside the 1872:
+The host would add about 1.4 KB, having its own dispatch and report. Stack
+during a drag fell to about 290 bytes. System heap was unchanged at
+install and after a drag on both builds.
 
-| | bytes |
-|---|---|
-| `wp_track` — press, folder, file, hold, track, drop | 920 |
-| `patch.S` — both trap patches, and ~156 of storage | 396 |
-| `WP_CDEV_MAIN` — install, remove, message dispatch | 236 |
-| the one-line report, which the host would not take | 254 |
-| the entry branch | 4 |
+## 12. Recording the volume fixed a wrong-disk lookup: 1777 bytes
 
-**So what the host would actually add is about 1.4 KB**: the sender and
-the patches, without this probe's own dispatch and report, since the host
-has both already.
+Removed: the window title (40 bytes; the window pointer answers "was it
+dropped on me"), the drag's start and end points (diagnostic only now),
+and two bytes of slot padding (a slot is window 4 + folder 4 + volume 2 =
+10).
 
-**And the stack is now about 290 bytes**, down from 750 — the snapshot is
-gone and the name buffer is a quarter of its old size. That was the number
-worth worrying about, because it is spent inside a trap patch on somebody
-else's stack and `FreeMemSys` will never show it.
-
-The heap claim is unchanged and was re-measured on both runs: `sysfree`
-and `max` identical at install and after a complete drag.
-
----
-
-## The last cuts, and a correctness bug they paid for
-
-**1872 → 1777**, and the sender is now right on a volume that is not the
-boot disk, which it was not before.
-
-### What came out
-
-- **The window's title, forty bytes of it.** The window POINTER says the
-  same thing and more: a panel asking "was that dropped on ME" wants a
-  pointer comparison, not a string, and anyone who wants a title has the
-  window list. `dropped System Folder on us` is that comparison against
-  the panel's own dialog.
-- **Where the drag began and ended.** Two points, recorded for the report
-  and used by nothing: the drop record already says which window it landed
-  on, which is what a caller acts on. Guarded into the diagnostic build.
-- **Two bytes of slot padding.** A slot is window(4) + folder(4) +
-  volume(2) = 10, which is even, so the pad was never needed.
-
-### What went in, and why it was not optional
-
-**The folder was being looked up with `ioVRefNum = 0` — the default
-volume.** A Finder window showing a folder on a second disk would have
-resolved that directory ID against the boot disk and named the wrong file
-or none. It would never have shown up here, because this test disk has one
-volume.
-
-So the patch records `ioVRefNum` from the parameter block alongside the
-directory ID — **whatever the Finder itself passed**, which is the thing
-that works when it is passed back, whether it is a volume reference number
-or a working directory's. The drop record carries it too, with the folder,
-because a name on its own can be looked at and not opened:
+Added: the folder had been looked up with `ioVRefNum = 0`, the default
+volume, so a window on a second disk would have resolved against the boot
+disk. The patch now records the `ioVRefNum` the Finder passed (volume or
+working directory reference, whichever it was), and the drop record
+carries it:
 
 ```
 drop System Folder v=-1 d=00000002 on us
 ```
 
-That is volume, folder, name and target — everything a caller needs to
-open the file rather than merely say what it was.
+Volume, folder, name and target are enough to open the file. The cuts
+(−90) paid for the volume threading (+120).
 
-**The cut paid for the fix**: −90 bytes of title and coordinates against
-+120 of volume threading, and then the slot and padding trims took it
-below where it started.
+A display bug: the pair-table printout kept an 8-byte stride after the
+slot grew to 10, and showed a row `@FFFF0000` naming System Folder. `FFFF`
+was slot zero's `vRefNum` (−1); the zeros made directory ID 0, which
+`PBGetCatInfo` treats as the default directory. The guard is now
+`win == 0 || dir == 0`.
 
-### And a display bug worth keeping
+Sender 1777 bytes, diagnostic build 4760. Host share about 1.4 KB, no heap
+allocation, about 290 bytes of stack.
 
-The pair-table display kept the old **eight**-byte stride after the slot
-grew to ten, and printed a row claiming `@FFFF0000` was showing the System
-Folder. `FFFF` was slot zero's `vRefNum`, −1, read four bytes into the
-wrong place; the trailing zeros made a directory ID of 0, and
-`PBGetCatInfo` takes that as "the default directory" and cheerfully
-answers **System Folder**. A completely plausible row, assembled out of a
-stride error and a helpful File Manager.
+## 13. A press becomes a drag only when it moves: 1889 bytes
 
-Two things came out of it. The guard is now `win == 0 || dir == 0`,
-because directory ID zero is not a folder. And the stray row was, by
-accident, the first evidence that the volume was being recorded at all —
-`FFFF` had to come from somewhere.
-
-### Where it ends
-
-| | bytes |
-|---|---|
-| **the sender alone** | **1777** |
-| with the diagnostic report | 4760 |
-
-The host's share of that is still about **1.4 KB**, since it has its own
-dispatch and its own interface. Heap allocation during a drag: none,
-re-measured on this build. Stack during a drag: about 290 bytes.
-
----
-
-## What was left: one optimisation that costs bytes, and one that is not worth it
-
-Asked whether anything remained. Three things did. Two were done and the
-size went **up**, which is the right answer to a question about
-optimisation rather than about size.
-
-### A press is not a drag until it moves — 112 bytes, and worth every one
-
-`wp_track` walked the folder on the **press**: up to forty
-`PBGetCatInfo` calls, before the Finder was allowed to see an ordinary
-click, on a Macintosh Plus, possibly off a floppy. Every click in a Finder
-window paid for a drag that mostly was not happening.
-
-So nothing is looked up until the pointer has left the icon by more than
-three pixels — which is also what a drag *is*.
-
-*Measured, on the case the change is about:* a click that does not move.
+`wp_track` had walked the folder on the press: up to forty `PBGetCatInfo`
+calls, possibly from a floppy, before the Finder saw an ordinary click.
+Now nothing is looked up until the pointer has moved more than three
+pixels from the press. A click that does not move:
 
 ```
 drags: 0 mb=6 it=0 mv=0
 ```
 
-Six presses saw the button down, none became a drag, and no folder was
-walked. Before, every one of those six would have enumerated the volume's
-root. A click now costs one comparison.
+Six presses, no folder walked. The drag still works on both builds. This
+cost 112 bytes.
 
-*And the drag still works*, re-run on both builds.
+One loop that both waits and tracks is 1889 bytes against 1875 for two
+separate loops. The single loop was kept for having one mouse read, one
+button check and one decision point. (A source comment had claimed the
+merge saved 98 bytes before it was linked.) The diagnostic storage
+`WP_DRAG`, `WP_HEAP` and `WP_TOTAL` (28 bytes) is now excluded from the
+sender build too.
 
-### The merge that cost fourteen bytes and was kept anyway
+Not done: `blob_long` and `set_blob_long` access the patch's storage a
+byte at a time, about 60 bytes in all. Direct long access would be
+smaller because every field is at an even offset, but adding one byte
+field later would make following longs odd and cause an address error on
+a 68000. The byte-wise version cannot break that way.
 
-The gate was written as a second loop first — one to wait, one to track —
-which is 1875 bytes against **1889** for the single loop that does both.
-So merging *cost* fourteen bytes. It is kept for the shape rather than
-the size: one loop, one mouse read, one button check, one place where the
-decision is made. Fourteen bytes is noise; two loops drifting apart is
-not.
+Sender 1889 bytes, diagnostic build 4852.
 
-Written down because the comment in the source first claimed the merge
-saved 98 bytes, which was an expectation typed before the link ran.
+## 14. The drag makes no File Manager calls while the mouse moves
 
-### Twenty-eight bytes of storage the sender never touches
-
-`WP_DRAG`, `WP_HEAP` and `WP_TOTAL` are diagnostics and their `.space` is
-now guarded out of the sender build too, not just the code that writes
-them.
-
-### What is left, and why it is not being taken
-
-**`blob_long` and `set_blob_long` read and write the patch's storage a
-byte at a time** — 42 bytes of helper plus a call at each of five sites,
-perhaps 60 bytes in all. Every field in that storage is at an even offset,
-so direct long access would work and would be smaller.
-
-**It is not worth it.** The saving is three percent, and what it buys in
-exchange is an alignment assumption that a future edit breaks *silently*:
-add one byte field near the top and every long after it is odd, and a
-68000 answers that with an address error rather than a warning. The
-byte-wise version cannot be broken that way. This is the same trade
-the host program makes for file data — byte-wise parsing only — arriving
-at our own structures.
-
-### Where it ends
-
-| | bytes |
-|---|---|
-| **the sender alone** | **1889** |
-| with the diagnostic report | 4852 |
-
-Up 112 from the smallest it has been, and faster on every click that is
-not a drag. Heap during a drag: none. Stack: about 290 bytes.
-
----
-
-## Does the drag make the machine hiccup? Measured: no.
-
-The worry is right and the answer is not a reading of the code. So the
-`_HFSDispatch` counter was moved **before** the enable check, which makes
-it a count of File Manager *work* rather than of work we chose to log, and
-the sender takes a reading either side of the commit and either side of
-the tracking loop.
-
-*Run:* the usual drag, from an icon, across the Control Panel's window, to
-a drop.
+The `_HFSDispatch` counter was moved before the enable check so it counts
+all File Manager calls, and the sender reads it around the commit and
+around the tracking loop:
 
 ```
 drags: 1 mb=6 mv=10 fm=6/0
 ```
 
-**`fm=6/0`: six File Manager calls to identify the file, and ZERO during
-the drag itself.**
+Six calls to identify the file, zero during the drag. Wall-clock time
+cannot be measured on Mini vMac, which runs as fast as the host allows;
+a call count is the same on a real Plus.
 
-Wall clock cannot say this — Mini vMac runs the emulated CPU as fast as
-the host allows, and `tools/vmac/run.py` says so in its own header — but a
-count of calls is the same number on a Macintosh Plus as it is here.
+Each pass of the tracking loop reads two bytes of low memory for the
+button and two for the mouse, calls `TickCount`, and only when the
+position changes does two `InvertRect`s. No File Manager, no Memory
+Manager. The drop target is found once at release by walking the window
+list.
 
-### What the tracking loop actually does per pass
+The folder walk (one `PBGetCatInfo` per item until the icon is found, six
+here) is the only disk work. It used to run before the mark appeared and
+now runs after, so the mark is already moving. The price is a mark that
+flashes when the press was not on a file. That these lookups hit the
+cache, because the Finder just drew the folder, is reasoning only; it was
+not measured.
 
-Two bytes of low memory for the button, two for the mouse, one
-`TickCount`, and — only when the position has changed — two `InvertRect`s.
-No File Manager, no Memory Manager, no allocation. **Dragging across
-another folder's window costs nothing extra**: nothing inspects what is
-underneath while the mouse is moving. What the drop landed on is resolved
-once, at the release, by walking the window list, which does not touch the
-disk either.
+`file_at` stopped after 40 items, which made the 41st item of a large
+System Folder impossible to pick up, silently. The guard is now 200; the
+walk still stops at the icon found. The `it=` counter, always zero since
+the loops merged, was removed.
 
-### The one pause there is, and where it was moved to
+Sender 1911 bytes, diagnostic build 4932.
 
-Identifying the file is a folder walk — one `PBGetCatInfo` per item until
-the icon under the press is found, six here, bounded by the item count.
-That is the only work with a disk behind it, it happens **once**, and it
-used to happen *before* the mark was drawn: between the user moving the
-mouse and anything appearing, which is exactly where a pause is felt.
+## 15. Windows opened before the panel are paired by searching from their refCon
 
-It now happens after. The mark is already following the pointer while the
-walk runs. The price is a mark that flashes and vanishes when the press
-was not on a file at all, which is the rare case and the cheap one to be
-wrong in.
-
-*Not measured, and said as reasoning rather than as a result:* those
-lookups should be cache hits, because the Finder has just enumerated the
-same folder to draw the window they are in. That is an argument, not a
-number, and the number would need the 1x emulator and a run this harness
-is not shaped for.
-
-### A limit found while looking, which was a bug
-
-`file_at` walked **at most 40 items**. The loop ends by itself when
-`PBGetCatInfo` runs off the end of the folder, so 40 was meant as a
-runaway guard — but it was a limit: a System Folder routinely holds more
-than forty files, and the forty-first could not be picked up. Silently,
-because a miss looks exactly like a press on empty space. It is 200 now,
-which is a guard again rather than a limit, and it costs nothing in the
-average case because the walk stops at the icon it is looking for.
-
-### And one stale field removed
-
-`it=`, the tracking-loop iteration count, went on reading zero after the
-gate and the tracker became one loop and the counter went with them. A
-field that always reads zero is worse than no field — the same rule that
-retired `btn=`.
-
-| | bytes |
-|---|---|
-| **the sender alone** | **1911** |
-| with the diagnostic report | 4932 |
-
----
-
-## The order a user actually works in — a hole, and the fix
-
-### The hole
-
-Every run so far opened the Control Panel **first** and the Finder window
-second, because that is the order the patch needs: it learns a window's
-folder by watching the Finder read it. A user does the opposite — find
-your files, then open the panel you want to drop them on.
-
-*Run:* `tools/probe.py --pre-open …`
+Users open their folder first and the panel second, but the patch learns
+a window's folder only by watching the Finder read it. With `--pre-open`:
 
 ```
 pairs (0 seen), all=2
@@ -982,61 +495,32 @@ drags: 0 mb=13 mv=0 fm=0/0
  60,106 "Macintosh" unpaired
 ```
 
-**Every window unpaired, every drag refused.** And `all=2` says the
-obvious workaround is not one: clicking a window to activate it costs two
-File Manager calls and does not make the Finder re-read the folder.
+Every drag was refused, and activating a window cost two File Manager
+calls without making the Finder re-read the folder.
 
-### The fix, and what makes it safe
-
-For those windows the folder is dug out of the Finder's own record. The
-earlier searches found nothing (above) — and what changed is not the
-search but the **check** available to it: for a window on screen, the
-folder's name must equal the window's **title**. Find a candidate any way
-you like, then make it survive a test that has nothing to do with how it
-was found.
+The fix searches the Finder's own structures for the folder after all.
+What changed since section 2 is the check: for a window on screen, the
+folder's name must equal the window's title.
 
 ```
 deep "Alpha"     1/72 d=000000DB
 deep "Macintosh" 1/12 d=00000002
 ```
 
-`0xDB` is 219, which is `Alpha`'s real directory ID, one hop past the
-refCon and 72 bytes in — while `Macintosh` is 12 bytes in. **Different
-offsets, so it is not a field and a fixed offset would be a fiction.**
+`Alpha`'s directory ID 219 is one hop past the refCon at byte 72;
+`Macintosh`'s is at byte 12. The offsets differ, so there is no fixed
+field. `Macintosh` alone proves little (directory ID 2 is every volume's
+root, and any stray 2 passes for that window); `Alpha` is the convincing
+case. A candidate that matches on more than one mounted volume is
+refused.
 
-`Macintosh` on its own would have proved nothing: it is the volume's root,
-directory ID 2, named after the volume — so every stray long equal to 2
-passes the title check for that one window. `Alpha` is the run that
-counts, because 219 is arbitrary and a stray 219 naming a folder called
-exactly `Alpha` is not a thing that happens.
-
-**A candidate that matches on more than one mounted volume is refused
-rather than picked.** Two disks can hold folders with the same name at the
-same directory number, and a wrong one is a drag that lifts a file out of
-the wrong disk. Refusing costs a drag; being wrong costs the user's
-confidence in every other drag.
-
-### What it costs, measured twice because the first number was wrong
-
-It runs **once**, when the panel opens, and its results go into the same
-table the patch writes — so nothing on the drag path calls it and a drag
-is still zero File Manager calls.
-
-The first measurement said **3458 calls** to pair two windows, which on a
-Plus is seconds of stall when the panel opens. Every long between 2 and
-65535 was a candidate and each cost a `PBGetCatInfo`.
-
-`ioVNxtCNID` is the fix: the next catalog node a volume will hand out, so
-every directory that exists is below it — a few hundred on a disk this
-age. One number from the `PBHGetVInfo` already being made, and almost
-every candidate is then rejected by a comparison instead of a disk call.
-
-**13 calls to pair two windows.** Measured on its own, because the running
-total could not answer it: the diagnostic report resolves points on every
-null event and swamps everything — 8149 calls in a few seconds of the
-panel merely being open, almost none of them the pairing.
-
-### And it works
+This runs once when the panel opens and fills the same table the patch
+writes, so a drag still makes no File Manager calls. The first version
+tried every long from 2 to 65535 and cost 3458 calls to pair two windows,
+seconds on a Plus. Bounding candidates by `ioVNxtCNID` (the next catalog
+node ID, from the `PBHGetVInfo` already being made) reduced it to 13. It
+had to be measured in isolation: the diagnostic report alone made 8149
+calls in a few seconds of the panel being open.
 
 ```
 pairs (2 seen), pairing cost 13
@@ -1048,34 +532,12 @@ drags: 1 mb=4 mv=9 fm=6/0
  drop System Folder v=-1 d=00000002 on us
 ```
 
-A drag out of a window that was open before the panel existed.
+Sender 1911 to 2619 bytes (708 added).
 
-### What it cost in code
+## 16. The Finder writes auto-placed positions when the window closes
 
-| | bytes |
-|---|---|
-| sender, before | 1911 |
-| **sender, with already-open windows paired** | **2619** |
-
-708 bytes, and not optional: without them the feature works only if the
-user opens the control panel before the folder, which nobody does.
-
-*Still not fixed, and unrelated:* an item the Finder auto-placed has
-`fdLocation` `0,0` and cannot be picked up at all. That is the remaining
-functional hole.
-
----
-
-## The auto-placement hole, looked at: narrower than it read
-
-An item whose `fdLocation` is `0,0` has never been given a position, and
-cannot be picked up — the sender skips it, because `0,0` is not a location
-but the absence of one, and two unplaced items are indistinguishable.
-
-The question is how long an item stays that way.
-
-*Run:* open the volume window, look, close it, look again.
-`tools/probe.py --close-window 28,52`
+Catalog positions before and after opening and closing the volume window
+(`--close-window 28,52`):
 
 ```
 before                          after
@@ -1087,278 +549,114 @@ before                          after
  22,-1 System Folder             22,-1 System Folder
 ```
 
-**The Finder writes the auto-placed position back when the window is
-closed.** Nothing else moved. `Desktop` stays at `0,0` because it is
-invisible and was never drawn.
+So an item written to disk by something other than a Finder cannot be
+dragged until its window has been opened and closed once. `Alpha` was made
+by `hmkdir`; files copied in the Finder get a position at copy time. The
+harness's own `hfsutils` disks hit this case.
 
-So the hole is not "an auto-placed item can never be dragged". It is:
+Two remedies were rejected at this stage. Reproducing the Finder's
+placement (`Alpha` landed at `64,0`, after System Folder at `22,-1`) has
+no independent check. Writing positions ourselves modifies the user's
+disk and would disagree with icons the Finder has already drawn. A press
+on an unplaced item finds nothing, the mark flashes, and the Finder
+handles the click normally.
 
-> An item put on the disk by something that is **not** a Finder cannot be
-> dragged until its window has been opened and closed once.
+Harness notes: clicking an inactive window's close box only activates the
+window, so closing takes two clicks; and the System 6 close box is at
+(28, 52), not (27, 46), which is the title bar and also only activates.
 
-Which is a much smaller thing, and it has a user-facing answer that is
-true rather than a workaround: **close the window and open it again.**
+## 17. Dragging an unplaced item leaves the Finder's behaviour intact
 
-*Why `Alpha` was the case at all:* it was made by `hmkdir`, so no Finder
-has ever placed it. Every other item on this disk has a position because a
-Finder put it there. A file a user copies in the Finder gets one at the
-moment of the copy — which is how the stock items got theirs — so the
-common route onto a Macintosh does not hit this.
-
-*The route that does hit it* is the one the host program cares about: an image
-written onto a disk by a tool that is not a Finder, which is exactly what
-`tools/vmac/` does with `hfsutils`. Worth knowing rather than worth
-fixing.
-
-### Why nothing is being built for it
-
-Two things could be, and both are worse than the limitation.
-
-- **Reproduce the Finder's placement.** It is deterministic — `Alpha`
-  landed at `64,0`, in the gap after `System Folder` at `22,-1` — so it
-  could probably be worked out. But there is **no check available**: no
-  independent oracle says where an icon is, so a computed position could
-  only be believed, and this file is a long argument against believing
-  computed answers. Every other thing here is checked against something
-  the wrong answer cannot pass. This one cannot be.
-- **Write positions ourselves.** That modifies the user's disk to make our
-  feature work, and it would be fighting the Finder's own layout for
-  icons it has already drawn somewhere else.
-
-The current behaviour is the safe failure: a press on an unplaced item
-finds nothing, the mark flashes and vanishes, and the Finder handles the
-click as the ordinary click it was.
-
-### Two harness notes, both of which cost a run
-
-- **A click on an inactive window's close box brings it forward** rather
-  than closing it. The run photographed a window that was now in front and
-  still open, which reads as a failed close and is a successful activate.
-  It takes two clicks.
-- **The close box is at (28, 52), not (27, 46).** Six pixels high is the
-  title bar, and clicking the title bar of an inactive window also just
-  activates it — so the same photograph explains both mistakes and neither
-  is distinguishable from the other without looking at where the box
-  actually is.
-
----
-
-## What happens if the user drags an unplaced item anyway
-
-Asked, and worth asking, because the answer had been asserted from
-reading the code rather than measured.
-
-*Run:* open the volume window, bring it in front of the panel, and drag
-`Alpha` — the folder with `fdLocation` `0,0` — out of it.
-`tools/probe.py --raise-window 60,46 --drag 110,105,300,250`
-
-**Nothing of ours happens, and the Finder's own behaviour is untouched.**
+Dragging `Alpha` (`--raise-window 60,46 --drag 110,105,300,250`):
 
 ```
 drags: 0 mb=6 mv=0 fail=1 fm=7/0
 ```
 
-We take no drag. A mark is drawn and rubbed out. The Finder then receives
-the press and does what it would have done with none of this installed:
-it selected the folder and moved it — the window went from **5 items to
-4** in the photograph. No residue on screen, no stuck state, nothing to
-recover from.
+The sender takes no drag. The Finder then handles the press as usual and
+moved the folder (the window went from 5 items to 4 in the photograph).
+Nothing is left on screen.
 
-That is the whole answer. What follows is what looking at it exposed.
+Two fixes followed:
 
-### Two things it exposed, both now fixed
-
-**The draw-first order was flashing a mark for every press that moved,
-anywhere.** Drawing before identifying was right for the *folder walk*,
-which reaches the disk — but the question "is this press even in a Finder
-window?" is a walk of the window list and costs nothing, so it belongs
-before the drawing and not after. Without that, a drag on the desktop, in
-another application's window, or on this panel's own window drew and
-erased a mark for no reason. Now the free check comes first.
-
-**Refusing a gesture cost 56 File Manager calls.** `_FindWindow` is called
-about eight times for one press — and the Finder's *own* drag, which takes
-over the moment we decline, calls it again on every pass with the
-pointer's current position. Each of those walked the folder afresh looking
-for an icon that is not there: measured at **eight refusals of seven calls
-each, while the Finder was trying to drag the icon itself.**
-
-Remembering the failed *point* was the first fix and it does not work,
-because those calls carry different points — the pointer is moving. What
-is the same across them is the **gesture**, so that is what is remembered,
-and it is cleared by the button coming up.
+- The mark was drawn for every press that moved, anywhere: on the
+  desktop, in other applications' windows, on the panel. The check "is
+  this press in a Finder window" walks only the window list, so it now
+  runs before drawing.
+- Refusing one gesture cost 56 File Manager calls. The Finder's own drag
+  calls `_FindWindow` on every pass with a new point, and each call walked
+  the folder again: eight refusals of seven calls each. Remembering the
+  refused point did not help because the point moves. The refusal is now
+  remembered for the gesture and cleared when the button comes up.
 
 ```
 before   fail=8  fm=7   (56 calls to refuse one drag)
 after    fail=1  fm=7   (7)
 ```
 
-And the successful path is unchanged: `drags: 1 mv=8 fail=0 fm=6/0`,
-`drop System Folder v=-1 d=00000002 on us`.
+The successful path is unchanged (`drags: 1 mv=8 fail=0 fm=6/0`). The
+per-item `fdLocation` listing was removed from the report because it
+pushed the pair table into the area `draw_hit` erases.
 
-**Also removed:** the per-item `fdLocation` listing added for the
-auto-placement question. It had answered it, and it was six lines long,
-which pushed the pair table down into the band `draw_hit` erases — a
-report that overwrites its own most important line.
+Sender 2651 bytes, diagnostic build 5780.
 
-| | bytes |
-|---|---|
-| **the sender alone** | **2651** |
-| with the diagnostic report | 5780 |
+## 18. Unplaced files are common, and moving the icon does not place them
 
----
-
-## Two claims about the unplaced case, both tested
-
-### "It cannot happen in practice, because nothing else is running"
-
-The reasoning: on System 6 without MultiFinder one application runs at a
-time, so while the user is in the Finder nothing can create a file behind
-its back, and every file the user sees was therefore placed by the Finder.
-
-True of a pure Finder session, and it is not the route. The condition is
-not "a file appeared spontaneously" but **"a file whose Finder info was
-never set by a Finder"**, and the commonest way to get one is entirely
-ordinary: an application saves a document, the user quits to the Finder,
-opens the folder, and tries to move it.
-
-`Create` leaves the Finder info zeroed. So the panel made a file the way
-an application makes one — `PBHCreate` at the volume root — and asked the
-catalog what position it has:
+Claim: on System 6 without MultiFinder nothing else runs while the user
+is in the Finder, so every file has been placed. The relevant condition
+is a file whose Finder info no Finder has set, and the usual source is an
+application that saved a document before the user returned to the
+Finder. The panel created a file with `PBHCreate` at the volume root and
+read its position:
 
 ```
 app-made 0,0
 ```
 
-**A file created by a program has no position.** Not a program running
-alongside the Finder; a program that ran before it. The other two routes
-are a disk prepared on another machine, and — the one that matters here —
-**a volume the host program itself mounts**, whose contents were written by
-whatever made the image.
+(`Create` is library glue, `undefined reference to CREATE`.) Other
+sources are disks prepared elsewhere and volumes the host program mounts.
 
-*(`PBHCreate` rather than `Create`: the high-level call is library glue,
-`undefined reference to CREATE`, and this resource links no library. The
-same shape as `NGetTrapAddress` having to become `GetOSTrapAddress`.)*
-
-### "Dragging it a few pixels and letting go would fix it"
-
-It would, if the Finder wrote the position when it moved the icon. It does
-not.
-
-*Run:* drag `Alpha` from 110,105 to 150,135 — a short move inside its own
-window — release, and read the catalog. The photograph shows the icon
-**has moved**, to the second row, selected.
+Claim: nudging the icon fixes it. Dragging `Alpha` from 110,105 to
+150,135 moved the icon on screen, but:
 
 ```
 Alpha 0,0
 ```
 
-**Still no position.** The Finder holds the new one in memory and writes
-it at the same moment it writes an auto-placed one: when the window
-closes. Moving the icon does not change *when*, only *what*.
+The Finder keeps the new position in memory and writes it when the
+window closes, the same moment it writes auto-placed positions. Closing
+and reopening the window fixes it permanently. Users have no way to
+discover this, so anything built on the sender should tell them.
 
-So the instinct is nearly right and lands one step short. What fixes it is
-closing the window — with or without the nudge.
+## 19. No programming workaround for unplaced items was found at first
 
-### Which leaves the failure looking like this
+1. Reproducing the Finder's placement was rejected: nothing independent
+   says where an icon is, so a computed position could only be trusted.
+2. Searching the Finder's memory for a layout was tried, since it can be
+   checked against items the catalog does place. The window record's
+   block, then every plausible pointer in its first 64 bytes, then every
+   plausible pointer in those blocks' first 64 bytes (up to 16 × 16
+   blocks, 512 bytes each) were searched for `273,1` in both `(h,v)` and
+   `(v,h)` order. Result: `hunt 273,1 : none`.
+3. Writing positions ourselves was rejected: it changes the user's disk
+   and an open window keeps its in-memory layout until reopened.
+4. Telling the user to close and reopen the window (optionally after
+   nudging the icon) works.
 
-A user tries to drag a file an application just saved. Our sender declines
-(`drags: 0`), the Finder takes the press and moves the icon as it normally
-would, and the file still cannot be picked up by us. Close the window and
-reopen it and it can, permanently.
+## 20. The Finder keeps every icon's position at a fixed offset from its name
 
-Worth stating plainly rather than filed as an edge case: **the case is
-ordinary, the workaround is real, and neither is discoverable.** Anything
-built on this wants to say so.
-
----
-
-## Is there a programming workaround for the unplaced case? Tried, and no.
-
-Four routes. Three were rejected with reasons, one was actually searched
-for and not found — and the search is written down so nobody repeats it.
-
-### 1. Reproduce the Finder's placement algorithm — rejected on principle
-
-It is deterministic and could probably be worked out. But there is **no
-oracle**: nothing independent says where an icon is, so a computed
-position could only be believed. Every other answer in this project is
-checked against something a wrong answer cannot pass — the folder against
-the window title, the drop against the window pointer, a candidate
-directory ID against more than one volume. This one has nothing.
-
-### 2. Find the Finder's in-memory layout — searched, not found
-
-This one is not a guess, because it **can** be checked: a layout holds
-positions for every item in the window, including the ones whose
-`fdLocation` the catalog already knows. Take a placed item's position from
-the catalog, look for those four bytes in the Finder's structures, and if
-they turn up, the thing containing them is the layout. Several known pairs
-agreeing is not a coincidence worth worrying about.
-
-*Searched:* the window record's own block, then every plausible pointer in
-its first 64 bytes, then every plausible pointer in the first 64 bytes of
-each of those — two dereferences, up to 16 × 16 blocks, **512 bytes each**,
-for `273,1` in both `(h,v)` and `(v,h)` order (the second of which is also
-how a `Rect`'s top-left would read).
-
-```
-hunt 273,1 : none
-```
-
-**Not found.** Which does not prove it is not there — the Finder may hold
-positions in some other form, or further away — but it does say the search
-that found the folder ID does not find this, and that is the bound worth
-recording. The folder ID turned up one hop out and 72 bytes in; this is
-not in the same neighbourhood.
-
-### 3. Write the positions ourselves — rejected
-
-It modifies the user's disk to suit our feature, and worse, it would not
-work: for a window already open the Finder has computed its layout in
-memory and keeps drawing there, so our positions would disagree with what
-is on screen until the window was reopened. That is worse than the
-limitation.
-
-### 4. The one that works is a sentence, not code
-
-Closing the window and opening it again fixes it permanently, because that
-is when the Finder writes. And a user's own instinct helps rather than
-hinders: a failed drag leaves the Finder moving the icon, so **nudge it
-and close the window** and it is placed for good.
-
-That is not a workaround anybody can find on their own, which is the point
-worth carrying forward: **the case is ordinary, the fix is one action, and
-neither is discoverable.** Whatever is built on this should say so where
-the user is, not here.
-
----
-
-## Found it: the Finder does keep the position, and it is reachable
-
-The earlier "no programming workaround" stands corrected. The reasoning
-that got here was not mine — a position has to be held somewhere or a
-redraw would put a moved icon back, and the nudge run showed it stays
-moved — and the mistake was searching the wrong place. Following pointers
-out from the window record found nothing. **Scanning the Finder's whole
-application heap found it at once.**
-
-`ApplZone` at `0x02AA` is the zone and its `bkLim` the end; every byte
-between is RAM this machine owns.
-
-### One occurrence, then a table, then an anchor
-
-Searching the heap for a known item's position — `273,1`, Font/DA Mover —
-gave exactly **one** hit in ~130K. Then all four placed items:
+The search in section 19 looked in the wrong place. A moved icon stays
+moved on redraw, so its position must be held somewhere. Scanning the
+whole application heap (`ApplZone` at `0x02AA` to its `bkLim`) for
+`273,1` gave exactly one hit in about 130 KB. All four placed items:
 
 ```
 273,1  0x00033808   28,50  0x000338FA   143,1  0x0002E8FA   22,-1  0x000339FE
 ```
 
-Three clustered 242 and 260 bytes apart: records of varying size, and the
-thing that varies in a Finder record is the name. So the search was
-re-anchored on the **name** instead, and asked where the position sits
-relative to it:
+Three were 242 and 260 bytes apart, suggesting variable-length records
+sized by the name. Searching for names instead and measuring back to the
+position:
 
 ```
 0x00033868 @-96  Font/DA Mover 4.1
@@ -1367,13 +665,8 @@ relative to it:
 0x00033A5E @-96  System Folder
 ```
 
-**Minus 96, for all four** — different name lengths, files and folders
-alike.
-
-### And it gives the right answer for an unplaced item
-
-Reading that offset for every item in the folder, with the catalog's value
-beside it:
+The position is 96 bytes before the name for files and folders of every
+name length. Reading that offset for every item:
 
 ```
  0,64        cat 0,0    Alpha
@@ -1384,284 +677,111 @@ beside it:
  1,143       cat 143,1  StuffIt Expander
 ```
 
-The order is `v,h` — a `Point` — and every placed item's memory value
-equals its catalog value.
+The value is a `Point` (`v,h`) and matches the catalog for every placed
+item. `Alpha` reads `v=0, h=64`; section 16 recorded the Finder later
+writing `64,0` for it.
 
-**`Alpha` reads `v=0, h=64`.** The catalog says `0,0`. And the earlier
-close-the-window run recorded what the Finder eventually wrote for
-`Alpha`: **`64,0`**. Exact match, from a different run, before any of this
-was looked for. That is ground truth arriving independently, which is the
-best kind.
+The check can run at runtime, since the sender enumerates the folder
+anyway: require the heap position to equal the catalog position for every
+placed item before using it for the unplaced ones. A wrong offset or a
+different Finder fails immediately. The name search alone is unsafe:
+`MadeByProbe` read `30092,22352` because the first occurrence of its name
+was not its Finder record. A match needs corroboration, such as falling
+inside the window's content or lying near confirmed records. This is an
+undocumented offset in one Finder version and the most fragile part of
+the project.
 
-### What makes it safe to use, and what does not
+## 21. Version sweep: System 7.0.1 runs the sender but first seemed unable to drag
 
-**The check is already in hand at runtime.** The sender enumerates the
-folder anyway. So: read the memory position for every item, require that
-it equals the catalog for every item the catalog has a position for, and
-only then trust it for the ones it does not. A wrong offset, a moved
-structure, a different Finder — all fail that immediately, on the same
-folder, in the same breath.
+Three portability bugs, each also a System 6 improvement:
 
-**What is not safe is the name search on its own.** `MadeByProbe` read
-`30092,22352`, which is nonsense: the first occurrence of that name in the
-heap is not its Finder record. A name has to be found *and* corroborated —
-by the position being inside the window's content rectangle, or by taking
-the occurrence nearest the records already confirmed.
+1. `windowKind == 16` holds only for System 6's Finder. System 7.0.1 uses
+   20, and its desktop is a window of that kind too. Nothing paired and
+   the report said only `pairs (0 seen)`. The test is now `>= 8`
+   (`userKind`); a window with no folder pair is refused later anyway.
+2. The window check ran after the movement gate, so every press entered
+   the gate. A click on the Apple menu at `14,10` held the machine for the
+   whole tick bound (`for 14,10 gate=62675`), and `WP_BUSY` blocked the
+   next drag.
+3. `WP_REFUSED` was cleared only by seeing the button up; where that was
+   never seen, one refusal disabled the sender for the session (`mb=2`).
 
-**And this is the most fragile thing in the project.** A magic offset into
-an undocumented record in one version of one Finder, against a folder ID
-found by a name check and a drag built on published traps. It is worth
-having written down; whether it is worth shipping is a different question,
-and the check above is what the answer turns on.
+System 6 afterwards: `drags: 1 mb=1 mv=8 fail=0`.
 
----
+On System 7.0.1 the patches install, folders pair and a point resolves
+(`over 500,330 "System_7_0_1" > (nothing)`). But the gate appeared never
+to see movement or release (`gate=62675` against a frozen `20,40`), and
+none of these showed movement: `Mouse` (`0x0830`), `RawMouse`
+(`0x082C`), `EventAvail` once per pass, `EventAvail` before the button
+read, or `StillDown()`. Sections 22 and 23 show this diagnosis was wrong.
 
-## The version sweep: System 6.0.8 works, System 7.0.1 runs but cannot drag
+## 22. The harness delivers mouse motion on System 7
 
-The first other Finder. Three portability bugs found — all of which also
-improved System 6 — and one boundary that has not been crossed.
+With no cdev installed, a rubber-band drag on the bare desktop
+(`--system 7 --rubber 150,150,380,260`) photographed the Finder's
+rectangle following the pointer. That loop calls `StillDown` and
+`GetMouse` without returning to the event loop, the same shape as ours.
 
-### Three bugs the sweep found
+Inside the `_FindWindow` head patch on System 7, `Mouse`, `RawMouse`, both
+`EventAvail` variants and `GetMouse()` all appeared frozen, and
+`StillDown()` stayed true after release. `GetMouse` had been the original
+loop's call; the raw low-memory read replaced it during size reduction.
+Restoring it did not change System 7. `TickCount` advanced, since the
+loop left by its tick bound.
 
-**1. `windowKind == 16` is a fact about one Finder.** System 7.0.1 uses
-**20**, and its **desktop is a window** of that kind too. The failure was
-silent: no window matched, nothing paired, every drag refused, and the
-report said `pairs (0 seen)` with no hint why. It is `>= 8` now —
-`userKind`, documented, true of both — which is deliberately loose,
-because a window the Finder never opened a folder for has no pair and is
-refused a step later anyway. *Do not identify a thing by a magic number
-when a check can settle it.*
+The proposed alternative was to patch `_StillDown` and ride inside the
+Finder's own drag loop, letting the Finder refuse the drop and snap the
+icon back. It was not needed.
 
-**2. The cheap check ran too late.** "Is this press in a Finder window?"
-costs no File Manager calls, and it was being asked *after* the movement
-gate. So the gate was entered for every press anywhere: a click on the
-Apple menu at `14,10` entered it and held the machine for the whole tick
-bound. Measured — `for 14,10 gate=62675` — with `WP_BUSY` blocking
-everything that followed, so the drag that came next was never seen.
+## 23. System 7.0.1 works; the frozen-mouse diagnosis was wrong
 
-**3. One refusal disabled the sender for the session.** `WP_REFUSED` is
-cleared only by *seeing* the button up. Where the button state does not
-advance, that never happens: `mb=2`, two presses ever considered, and
-every one after silently declined.
+```
+System 7.0.1:  drags: 1 mb=12 mv=6 fail=1
+System 6.0.8:  drags: 1 mb=1 mv=7 fail=0
+```
 
-System 6 after all three: `drags: 1 mb=1 mv=8 fail=0` — and `mb=1` rather
-than the old 5, because only the real press is now considered at all.
+Recording the loop's exit reason gave `why=1/8t`: `StillDown` went false
+after eight ticks, a normal exit for a click. The earlier conclusion had
+been inferred from the iteration count rather than recorded.
 
-### The boundary: the drag cannot be taken on System 7
+The real faults:
 
-Everything up to the drag works there. The patches install, folders pair,
-and a point resolves to a window and a file — `over 500,330
-"System_7_0_1" > (nothing)` is the whole chain answering.
+1. `WP_REFUSED` persisted across presses. System 6 calls `_FindWindow`
+   about eight times per press, so a button-up was always seen; System 7
+   calls it far less, so a refusal (for example a click on the Apple
+   menu) carried into the next press. The refused point is now
+   remembered too, and a press elsewhere is reconsidered. `mb` went from
+   2 to 15.
+2. Nothing on the System 7 test disk had ever been placed; every
+   `fdLocation` was `0,0`. Opening and closing the volume window fixed it.
 
-**What does not work is holding the mouse.** While the tracking loop has
-the CPU inside `_FindWindow`, System 7 does not advance the mouse position
-or the button state, so the gate never sees movement and never sees a
-release. Measured: `gate=62675` passes against a frozen `20,40`.
+A stock disk image is likely to have no placed icons, so a new system can
+look completely broken for that reason alone.
 
-Four ways of asking were tried and none of them moved it:
+## 24. The harness primes icon positions before every run
 
-| | |
-|---|---|
-| `Mouse`, low memory `0x0830` | frozen |
-| `RawMouse`, `0x082C` — the interrupt-updated one | frozen |
-| `EventAvail` once per pass through the loop | frozen |
-| `EventAvail` before the button read as well | frozen |
-| `StillDown()` — the canonical tracking-loop question | frozen |
-
-On System 6 all of this works without any of it, which is what hid the
-problem: **the technique of holding the mouse inside a trap patch is, so
-far, System 6 only.**
-
-That is the boundary the sweep was for, and it is the thing to attack
-next: not "does the cdev run" — it does — but "what makes a System 7
-machine advance its mouse state while somebody else has the CPU".
-
----
-
-## Harness or cdev? The harness is exonerated, decisively
-
-Worth settling before more theorising, and it takes one run with **no cdev
-installed at all**: press on the bare desktop before the Control Panel is
-ever opened, drag, and photograph while still held.
-
-`tools/probe.py --system 7 --rubber 150,150,380,260`
-
-**The Finder's own rubber-band rectangle follows the pointer.** So motion
-during a button hold reaches the emulated machine perfectly well, and
-anything that cannot see it is ours.
-
-That also kills the tempting explanation. The Finder's rubber-band loop is
-itself a tight tracking loop calling `StillDown` and `GetMouse` without
-returning to its event loop — exactly the shape of ours — and it works.
-
-### So what is actually different
-
-Ours runs **inside a head patch on `_FindWindow`**, before the real trap
-has been reached. In that context, on System 7:
-
-| asked by | answer |
-|---|---|
-| `Mouse`, low memory `0x0830` | frozen |
-| `RawMouse`, `0x082C` | frozen |
-| `EventAvail` each pass, then the low-memory read | frozen |
-| `EventAvail` before the button read as well | frozen |
-| `StillDown()` | stays true after the button is long released |
-| `GetMouse()` — which is what the loop used when it first worked | frozen |
-
-The last of those is worth its own line, because it was a **regression I
-introduced**: the loop used `GetMouse` when this first ran, and the raw
-low-memory read arrived with the size reduction — cheaper, and it made no
-difference on System 6. Putting `GetMouse` back does not fix System 7, so
-the raw read was not the cause, but it should never have been changed on
-the grounds it was.
-
-Meanwhile `TickCount` clearly advances: the loop leaves by its tick bound.
-So interrupts are running and the machine is not stalled — it is
-specifically the mouse and button state that do not move for us.
-
-### What that suggests doing instead
-
-Stop taking the mouse, and **ride along with the Finder's own tracking
-loop**. The Finder calls `StillDown` on every pass of the drag it is
-already doing, and that loop demonstrably sees the mouse. Patching
-`_StillDown` would put our code inside a context that works, called
-repeatedly for the duration of a real drag, with the press point already
-known from `_FindWindow`.
-
-The Finder would still be doing its own drag underneath, which for a drop
-onto a control panel means it refuses the drop and snaps the icon back —
-and we would still learn what was dragged and where it was let go. That is
-a different design from the one that works on System 6, and whether it can
-be one design rather than two is the question it raises.
-
----
-
-## System 7.0.1 works. The previous section was wrong, twice over.
-
-`drags: 1 mb=12 mv=6 fail=1` on System 7.0.1 — six movements tracked, a
-drag taken. And System 6 unchanged beside it: `drags: 1 mb=1 mv=7 fail=0`.
-
-The claim that the mouse "does not advance inside a trap patch on System
-7" was **wrong**, and it is worth setting out how it was reached, because
-every step of it was a measurement.
-
-### The measurement that broke the chain of reasoning
-
-`why=1/8t`. The tracking loop was leaving because **`StillDown` went
-false after eight ticks** — a correct, prompt exit for a click. It was
-never hanging, never frozen, never spinning to its bound. Everything built
-on top of "it spins against a frozen mouse" was built on a number nobody
-had measured: I inferred the exit reason from the iteration count instead
-of recording it, and the inference was wrong.
-
-*The lesson is one this file already contains and I did not apply: a zero
-needs a witness. So does an exit.*
-
-### The two real faults
-
-**1. `WP_REFUSED` was sticky across presses.** It is set by any press
-outside a Finder window — a click on the Apple menu will do — and was
-cleared only by *seeing* the button up. System 6 calls `_FindWindow` about
-eight times per press, so a button-up is always observed in between and
-the flag never survives. System 7 calls it far fewer times, so the flag
-lived on into the **next** press and refused it. Measured as `mb=2`: two
-presses ever considered in a whole session.
-
-Now the refused **point** is remembered too, and a press somewhere else is
-reconsidered whatever the flag says. The two together are what was wanted
-all along: the same press refused once and cheaply, a different press
-always a fresh question. `mb` went 2 → 15.
-
-**2. Nothing on the System 7 disk had ever been placed.** Every
-`fdLocation` on it reads `0,0`, because the image was built by a tool and
-no Finder has ever laid an icon out on it. So every lookup correctly found
-nothing, and 100% of a disk hit the limitation that is an edge case
-elsewhere.
-
-Open the volume window, close it — which is when the Finder writes the
-positions it invented — and open it again, and the drag works.
-
-### What the sweep therefore says
-
-| | |
-|---|---|
-| System 6.0.8 | works |
-| System 7.0.1 | works |
-
-with three portability fixes that were real (`windowKind >= 8`, the
-window check before the gate, the refusal remembering its point) and one
-diagnosis that was not.
-
-**And a warning for the rest of the sweep**: a stock disk image is likely
-to have no placed icons at all, so a new system will look like a total
-failure for a reason that has nothing to do with it. Open a window and
-close it before believing anything.
-
----
-
-## The harness now opens and closes a window before anything else
-
-`prime_icons()` is a default step, not a flag. Every run double-clicks the
-volume's icon, photographs the window, clicks its close box, and
-photographs it shut — before the Control Panel is ever opened.
-
-**It is not tidying up.** A disk image built by a tool has never had a
-Finder lay its icons out, so every `fdLocation` on it reads `0,0` and
-nothing on it can be picked up at all. A run against such a disk measures
-nothing: it looks like total failure for a reason that has nothing to do
-with the system under test, which is exactly how System 7 was wrongly
-written off. Opening the window makes the Finder invent positions;
-**closing it is when it writes them.**
-
-`--no-prime` skips it, for meeting the unplaced case deliberately.
-
-### The close box is a per-system constant, and six pixels matter
+`prime_icons()` is now a default step: double-click the volume icon,
+photograph, click the close box, photograph. `--no-prime` skips it.
 
 ```
 CLOSE_BOX = {"6": (28, 52), "7": (141, 260), "75": (141, 260)}
 ```
 
-Both were measured by enlarging a photograph, and both were got wrong
-first. On System 6 the box is at `28,52` and the title bar at `28,46`; on
-System 7 the box starts at x=136 and `133` is the frame beside it. **A
-click on the title bar, or on an inactive window's close box, merely
-activates the window** — which photographs as a window that is now in
-front and still open, and reads as a failed close. Two runs were spent on
-that before the box was measured rather than guessed.
+Both were measured from enlarged screenshots after first being wrong. On
+System 6 the box is at `28,52` and the title bar at `28,46`; on System 7
+the box starts at x=136 and `133` is the frame. Two runs were lost to
+clicks that only activated the window.
 
-### And the panel now says whether the disk has placed icons
+The report now lists the first few items of a paired folder with their
+`fdLocation` (for example ` -1,-1 Alarm Clock`), so an unprimed disk is
+obvious.
 
-The first few items of a paired folder, with their `fdLocation`, in the
-report. That is the one question that must be answered before any result
-from a new system means anything, and it is now impossible to miss:
+At this point System 6.0.8 worked with priming (`drags: 1 mv=7 fail=0`,
+`62,105 "Macintosh" > System Folder -> 300,200`). System 7.0.1 had taken
+one drag (`drags: 1 mv=6`) that did not reproduce; the suspects were in
+the harness, chiefly the panel window covering the icon being pressed.
 
-```
- -1,-1 Alarm Clock
-```
-
-Non-zero, so that folder has been laid out and results from it are about
-the system.
-
-### Where the sweep actually stands
-
-| | |
-|---|---|
-| System 6.0.8 | **works**, verified with priming: `drags: 1 mv=7 fail=0`, `62,105 "Macintosh" > System Folder -> 300,200` |
-| System 7.0.1 | **a drag was taken once** — `drags: 1 mv=6` — and has not reproduced since |
-
-The System 7 result is real but not yet repeatable on demand, and the
-outstanding suspects are all on the harness side rather than the cdev's:
-the panel window covers the icon being pressed once it returns to the
-front, so the drag has to be aimed at a window that is actually on top,
-and which window that is changes with the step order. Nothing measured
-says the cdev behaves differently there.
-
-*That distinction is worth keeping sharp, because the last time it was
-blurred it produced a confident and wrong conclusion about System 7.*
-
----
-
-## System 7.0.1 works, reproducibly — and the last blocker was the harness
+## 25. System 7.0.1 works reproducibly once pairs are checked by title
 
 ```
 System 7.0.1   drags: 1 mb=9 mv=6 fail=1
@@ -1672,61 +792,24 @@ System 6.0.8   drags: 1 mb=1 mv=7 fail=0
                drop System Folder v=-1 d=00000002 on us
 ```
 
-Both systems, the whole chain, with priming as a default step.
+On System 7 the Finder reads folders and changes windows for other
+reasons, and the two coincide: the window "Control Panels" was paired
+with the folder "Apple Menu Items". A pair is now checked when a drag
+commits: one `PBGetCatInfo`, requiring the folder name to equal the
+window title. The bad pair now reports `"Control Panels" unpaired`. The
+drag itself still makes no File Manager calls.
 
-### The real bug in the cdev: a pair was never checked
+A harness bug cost the most runs: removing the `--close-window` code also
+removed the `--raise-window` implementation but left its option parsing.
+Runs passed the flag, nothing happened, the press landed on the panel's
+window, and no drag was reported. The missing `window-raised` screenshot
+was the clue; the step now always photographs itself.
 
-The burst rule — a folder read, then the front window changing — is a
-**heuristic**, and it is System 6 shaped. On System 7 the Finder reads
-folders for its own reasons and moves windows for others, and the two
-coincide. Measured: the window titled **"Control Panels"** came back
-paired to the folder **"Apple Menu Items"**. Every lookup then searched
-the wrong directory, found nothing, and read as the drag not working.
+Moving the drop summary from `draw_hit` to `draw_log` had left it without
+the dialog to compare against, so every drop read `elsewhere`. `draw_log`
+now takes the dialog.
 
-So a pair is now checked before it is believed: the folder's name must
-equal the window's **title**, which is the same test the deep search for
-already-open windows has always had to pass. One `PBGetCatInfo`, once, at
-the moment a drag commits — not on the drag path, which still makes no
-File Manager calls at all. The bad pair is now refused by name:
-`"Control Panels" unpaired`.
-
-*It had no check only because on System 6 it was never seen to be wrong.
-A heuristic right on one system and wrong on another is not one to leave
-unchecked.*
-
-### And the bug that wasted the most runs was mine, in the harness
-
-An edit that removed the `--close-window` block took the neighbouring
-`--raise-window` **implementation** with it and left the option parsing
-perfectly. Several System 7 runs then passed `--raise-window`, had it do
-nothing, pressed on the panel's own window — which covers the icon once
-the panel returns to the front — and reported that no drag happened. That
-was true, and it was not about System 7.
-
-**A flag that parses and does nothing is the worst kind of failure**, and
-the tell was there in every run: no `window-raised` photograph among the
-screenshots. The step is restored, and it takes its own photograph so its
-absence is visible.
-
-### Also fixed: "on us" had lost its reference
-
-Moving the drop summary out of `draw_hit` and into `draw_log` left the
-comparison without the dialog to compare against, so every drop read
-`elsewhere` — including the ones that landed on the panel. `draw_log`
-takes the dialog now.
-
-| | |
-|---|---|
-| System 6.0.8 | works |
-| System 7.0.1 | works |
-
----
-
-## System 7.5.3: the cdev runs; the drag is declined at the file lookup
-
-*Where it got to:* the panel opens and draws, `windowKind` is **20** as on
-7.0.1, presses are seen (19 of them), the deep search runs, and the
-window-to-folder pairing is **correct and title-checked**:
+## 26. System 7.5.3: the pairing works and the file lookup declines
 
 ```
 pairs (3 seen), pairing cost 415
@@ -1736,112 +819,55 @@ pairs (3 seen), pairing cost 415
 drags: 0 mb=5 mv=0 fail=1
 ```
 
-The mid-drag photograph settles what the press did: the volume window is
-frontmost, **System Folder is selected**, and the Finder's own dashed
-outline is following the pointer. So the press landed on the icon, our
-sender declined, and the Finder took the drag — the safe failure, working
-as designed.
+`windowKind` is 20, as on 7.0.1, and 19 presses were seen. The mid-drag
+photograph shows System Folder selected and the Finder's dashed outline
+following the pointer: our sender declined and the Finder took the drag.
+`fail=1` places the refusal in `file_at`, which found no icon under the
+point. The next step would have been to print the local point beside the
+folder's positions; it was never taken (see section 27).
 
-`fail=1` says exactly where: the commit ran and **`file_at` found no icon
-under the point**. Not the window, not the pairing, not the button, not
-the mouse. That is the one step left to instrument — print the local point
-and the folder's fdLocations side by side — and it is where the next run
-should start.
+Harness facts for 7.5.3:
 
-### Harness facts for 7.5.3, each of which cost a run
+- The Apple menu's Control Panels item is at y=131 and is hierarchical;
+  releasing on it opens the folder. y=115, correct on 7.0.1, selects
+  Chooser.
+- WProbe's icon in that 43-item folder is at (357, 95).
+- The volume window's close box is at (22, 37).
+- The volume window and the Control Panels window overlap almost exactly,
+  so the sequence drags while the Finder's window is frontmost rather
+  than reaching under the panel.
+- `sysfree` is 0x43DE (about 17 KB) against about 196 KB on 7.0.1.
 
-- **The Apple menu's `Control Panels` is at y=131 and is hierarchical.**
-  Releasing on the parent opens the folder, which is what is wanted;
-  y=115 — which works on 7.0.1 — selects **Chooser** here and opens
-  something else entirely.
-- **WProbe's icon in that folder is at (357, 95)**, in a folder of 43
-  items rather than 13.
-- **The volume window's close box is at (22, 37)**, not the 7.0.1 value.
-- **The volume window and the Control Panels window overlap almost
-  exactly**, so no click can say which one it means. That is why the
-  sequence now **drags while the Finder's window is still frontmost**
-  instead of re-opening the panel first and trying to reach back
-  underneath it — removing the question rather than answering it.
-- **The system heap is far tighter**: `sysfree` 0x43DE, about 17 KB,
-  against roughly 196 KB on 7.0.1.
+## 27. Only systems before 7.5 lack a Drag Manager
 
-### The sweep so far
-
-| | |
-|---|---|
-| System 6.0.8 | works |
-| System 7.0.1 | works |
-| System 7.5.3 | runs; drag declined at the file lookup, cause not yet found |
-
----
-
-## Where the Drag Manager actually is — measured, and it changes the plan
-
-The app should not use this machinery where the system already has a Drag
-Manager: there, a control panel registers a **receive handler** and the
-Finder — which is a drag sender on those systems — does the sending. That
-is smaller, supported, and somebody else's to maintain.
-
-So the switch is `Gestalt('drag')`, probed rather than inferred from a
-version number, and here is what it answers:
+Where a Drag Manager exists, a control panel can register a receive
+handler and let the Finder send. The switch is `Gestalt('drag')`:
 
 | system | `Gestalt('drag')` |
 |---|---|
-| System 6.0.8 | **absent** (−5551, `gestaltUndefSelectorErr`) |
-| System 7.0.1 | **absent** (−5551) |
-| System 7.5.3 | **PRESENT**, `0x80000003` |
+| System 6.0.8 | absent (−5551, `gestaltUndefSelectorErr`) |
+| System 7.0.1 | absent (−5551) |
+| System 7.5.3 | present, `0x80000003` |
 
-`_Gestalt` itself is implemented on 6.0.8 — the answer is a selector
-error, not a missing trap, which is worth knowing because Gestalt only
-arrived in System 6.0.4 and the probe checks the trap against
-`_Unimplemented` before calling it.
+`_Gestalt` exists on 6.0.8 (it arrived in 6.0.4); the error is a missing
+selector. Gestalt is library glue in these headers, so the trap is called
+directly, as with `GetOSTrapAddress` and `PBHCreate`.
 
-*Gestalt is library glue in these headers and this resource links no
-library, so the trap is called directly — the same shape as
-`NGetTrapAddress` becoming `GetOSTrapAddress` and `Create` becoming
-`PBHCreate`. That is three times now; in this project the high-level call
-is the exception.*
+So the 7.5.3 `file_at` refusal need not be chased: an application there
+uses the Drag Manager. The two systems that need the sender, 6.0.8 and
+7.0.1, both work. The open question became how far down the sender goes.
+Having two implementations of one feature goes against the host's design
+rules; the defence was that the alternative was no support at the floor,
+that the receiver is small, and that the switch is a capability probe
+rather than a version test.
 
-### What that settles
+## 28. System 4.1 runs the cdev but does not pair
 
-**System 7.5.3 does not need chasing.** Its `file_at` refusal is real and
-unexplained, and it is also on the far side of the switch: an app there
-uses the Drag Manager and never reaches this code. The one step left to
-instrument is written down above if it is ever wanted.
-
-**The two systems that need this machinery both work.** 6.0.8 and 7.0.1
-are exactly the systems with no Drag Manager, and both take a drag.
-
-**And the sweep's remaining question changes.** It is no longer "how far
-up does the sender go" — up is the Drag Manager's job from 7.5 — but
-**how far DOWN**: which is the oldest system that can run a cdev at all
-and still do this. That is the 4.1/5.0 direction, and it is bounded by the
-plug-in Control Panel existing rather than by anything in the code.
-
-### The design tension, stated rather than buried
-
-This is two implementations of one feature, which the host program's
-design rules warn against. The defence is that the alternative is not supporting the
-floor at all, and that the second implementation is *small* — registering
-a receive handler against an API somebody else maintains, versus the
-sender machinery here. The seam is one Gestalt call, and it is the kind
-the host's rules ask for: a capability probed, not a version tested.
-
----
-
-## The floor: System 4.1 (April 1987) runs the cdev; the pairing does not
-
-*Image:* `System Tools 2.0.1`, System 4.1 / Finder 5.5, an 800K floppy
-booted directly. Added to the harness as `--system 41`.
-
-**The vehicle reaches at least this far back.** That System Folder holds
-`General`, `Keyboard`, `Monitors`, `Mouse`, `Sound` and `Startup Device`,
-all of type `cdev` — so the plug-in Control Panel already exists in April
-1987, and the question of how far down this can go is not bounded by the
-Control Panel after all.
-
-**And the sender runs there.** The report-free build opens, is selected in
-the Control Panel's list, and draws.
+Image: System Tools 2.0.1, System 4.1 / Finder 5.5, an 800K floppy
+booted directly (`--system 41`). Its System Folder has `General`,
+`Keyboard`, `Monitors`, `Mouse`, `Sound` and `Startup Device`, all type
+`cdev`, so the plug-in Control Panel exists in April 1987. The
+report-free build opens and draws.
 
 ```
 sys 00000410   dragmgr: no Gestalt
@@ -1852,163 +878,75 @@ pairs (0 seen), pairing cost 0
 presses: 31790
 ```
 
-- **`windowKind` is 16**, the same as System 6 — it is System 7 that is
-  the odd one at 20. The `>= 8` test covers all three.
-- **`_FindWindow` is called 31790 times.** System 4.1's Finder calls it
-  continuously, not only on mouse-downs, which is a far heavier load on
-  the patch than System 6's eight-per-press.
-- **`pairs (0 seen)`.** Nothing is ever paired, so every press fails —
-  `fail=7` out of `mb=7`.
+`windowKind` is 16, as on System 6. The Finder calls `_FindWindow`
+continuously (31790 calls), not just on presses. Nothing paired. The
+guess, that Finder 5.5 reads folders with `PBGetFInfo` on `_GetFileInfo`
+(`0xA00C`), proved wrong in section 31.
 
-**The likely reason, and the next thing to test:** the burst rule watches
-`_HFSDispatch` selector 9, `PBGetCatInfo`. A 1987 Finder has no reason to
-use it — `PBGetFInfo`, the older flat call on trap `_GetFileInfo`
-(`0xA00C`), reads a directory by index perfectly well and is what software
-of that age uses. If so, the folder identity there would arrive as a
-**working directory reference number** in `ioVRefNum`, which is the
-original hypothesis this whole project started by falsifying on System 6
-— and might simply be true on System 4.1.
-
-### And the crash that had to be fixed first: ID = 12
-
-The diagnostic build died on System 4.1 with *"Sorry, a system error
-occurred. ID = 12"* — an unimplemented trap — which takes the Control
-Panel down with it.
-
-It was the **Gestalt guard**, and the way it was wrong is worth keeping.
-It compared the `_Gestalt` trap against `_Unimplemented`, which is the
-textbook check. On a 128K ROM the toolbox trap table has 512 slots, `0x1AD`
-is inside it, and **the slot need not hold `_Unimplemented` for the trap to
-be absent**. So the guard passed and the call died.
-
-The version answers it without asking the trap table anything:
-`SysVersion`, low memory `0x015A`, in BCD — `0x0410` here — and Gestalt
-arrived in 6.0.4. No trap, no table, no assumption.
-
-*Both Memory Manager calls were guarded the same way in the same pass and
-that guard was NOT the problem — they work on 4.1. Which is the useful
-half of the lesson: the trap-table check is fine for OS traps and was
-wrong for this one.*
-
-### The sweep
+The diagnostic build first crashed with system error ID = 12
+(unimplemented trap), taking down the Control Panel. The cause was the
+Gestalt guard: it compared the `_Gestalt` trap address with
+`_Unimplemented`, but on a 128K ROM the toolbox trap table has 512 slots,
+`0x1AD` is inside it, and an absent trap's slot need not hold
+`_Unimplemented`. The guard now reads `SysVersion` (low memory `0x015A`,
+BCD, `0x0410` here) and calls Gestalt only from 6.0.4. The same style of
+check on two Memory Manager calls was correct and works on 4.1.
 
 | | |
 |---|---|
-| System 4.1 | cdev runs, sender runs; **no pairing**, so no drag |
+| System 4.1 | cdev and sender run; no pairing, so no drag |
 | System 6.0.8 | works |
 | System 7.0.1 | works |
-| System 7.5.3 | has a Drag Manager; the app should use that instead |
+| System 7.5.3 | has a Drag Manager |
 
----
+## 29. The heap position is found on System 7.0.1 too, so the offset must be calibrated
 
-## The heap trick works on System 7.0.1 too — at a different offset
-
-The icon position is at a fixed distance from the item's name in the
-Finder's application heap. Measured per Finder rather than assumed,
-because nothing about it is portable by construction:
-
-| system | `SysVersion` | offset from the name |
+| system | `SysVersion` | position offset from the name |
 |---|---|---|
-| System 6.0.8 | `0x0607` | **−96** |
-| System 7.0.1 | `0x0701` | **−136** |
+| System 6.0.8 | `0x0607` | −96 |
+| System 7.0.1 | `0x0701` | −136 (later shown unreliable, section 31) |
 
-Same mechanism, different constant. Which is the important half of the
-result: **the offset must be discovered at runtime, not written down.**
+The offset differs between Finders, so it has to be discovered at
+runtime: take items the catalog places, find their names in the heap,
+measure back to the known position, and require several items to agree.
+Every input comes from the machine and a wrong offset fails to reproduce
+known positions. The result is then applied to the items the catalog does
+not place.
 
-### And the discovery is self-checking, which is what makes it usable
+Each run calibrated from one item and failed (`nooff`) on the second,
+because the first occurrence of a name in the heap is not always its
+record. Calibration has to scan every occurrence and keep the offsets
+that recur.
 
-The procedure is the one that found −96 in the first place, and it needs
-nothing known in advance:
-
-1. take an item the catalog **does** have a position for;
-2. find its name in the application heap;
-3. measure back from the name to those four bytes.
-
-Every input comes from the machine, and the answer is checked by
-construction — an offset that does not reproduce a position the catalog
-already states is simply not the offset. Require agreement across several
-placed items and a wrong one cannot survive.
-
-Then apply it to the items the catalog says nothing about, which are the
-ones that cannot otherwise be picked up at all.
-
-**So this stops being a magic constant and becomes a calibration.** That
-is a much better thing to ship: it is the difference between "this Finder,
-this version" and "any Finder that keeps the position near the name",
-and the second is checkable on the machine in front of the user.
-
-### The wrinkle still in the way
-
-Each run calibrated from **one** item and read `nooff` on the second — the
-same fault `MadeByProbe` showed earlier: **the first occurrence of a name
-in the heap is not necessarily its record.** A calibration that wants
-agreement across several items has to scan *every* occurrence of a name
-and keep the offsets that recur, rather than the first that turns up.
-
-That is a bounded piece of work and it is the next thing this needs.
-
----
-
-## System 4.1 uses the same offset as System 6, and two corrections
+## 30. System 4.1 uses −96; its pairing is intermittent
 
 ```
 sys 00000410  hunt -96      128,0 Alpha      pairs (1 seen)
 ```
 
-| system | `SysVersion` | offset from the name |
+| system | `SysVersion` | offset |
 |---|---|---|
-| System 4.1 | `0x0410` | **−96** |
-| System 6.0.8 | `0x0607` | **−96** |
-| System 7.0.1 | `0x0701` | **−136** |
+| System 4.1 | `0x0410` | −96 |
+| System 6.0.8 | `0x0607` | −96 |
+| System 7.0.1 | `0x0701` | −136 (unreliable) |
 
-**The Finder's record layout held from April 1987 through System 6 and
-moved at System 7.** Which is a good shape for a calibration to meet: two
-values across four years, discovered rather than known, and the procedure
-does not care which it finds.
+The record layout held from 1987 through System 6. This run, which opened
+the volume window with the panel already up and did not drag, paired one
+window, so "System 4.1 never pairs" (one run) was wrong. The drag run
+still paired nothing.
 
-### Correction: the pairing is not absent on 4.1, it is intermittent
-
-The earlier note said System 4.1 never pairs. That was one run. This one
-reports `pairs (1 seen)` on the same system with the same build — the
-difference being that this run opened the volume window while the panel
-was already up, giving the burst rule its chance, and did not go on to
-drag. **So the burst rule does fire on 4.1 sometimes**, and "never" was a
-conclusion drawn from a single observation, which is the mistake this file
-keeps recording.
-
-What is still true: it did not fire in the drag run, and every press there
-failed for want of a pair.
-
-### And the answer to "is the heap better than the catalog"
-
-Better for one thing, and it does not replace the catalog — it changes
-what the catalog is for.
+Heap and catalog complement each other:
 
 | | positions | names | calibration | check |
 |---|---|---|---|---|
 | catalog `fdLocation` | placed items only | yes | — | ground truth |
-| Finder's heap | **every** item | no | needs the catalog | needs the catalog |
+| Finder's heap | every item | no | needs the catalog | needs the catalog |
 
-The heap is the better source of **positions**, because it has them for
-items the catalog says nothing about — which is the whole failing case.
-The catalog is still what supplies the names, what calibrates the offset,
-and what proves the offset right. Neither is sufficient alone, and the
-pair of them is stronger than either: a position that comes from the heap
-via an offset the catalog validated is better evidence than a position
-read straight out of the catalog, because it had to survive a comparison.
+## 31. Calibration by agreement; Finder 5.5 does not use `_GetFileInfo`
 
----
-
-## Calibration by agreement, and the 4.1 hypothesis was wrong
-
-### The calibration now scans every occurrence and requires agreement
-
-The first version took the first occurrence of a name and the first
-offset that matched, and read `nooff` on the second item every time. Now
-every occurrence of every name is scanned, every offset that reproduces
-that item's **known** position is collected, and the offsets are tallied
-across items. A count of *n* means *n* placed items each have some
-occurrence where that offset is right.
+Calibration now scans every occurrence of every name, collects each
+offset that reproduces that item's catalog position, and tallies across
+items:
 
 ```
 System 4.1     cal 4it  -96 x3   -94 x2   of 4
@@ -2016,43 +954,22 @@ System 6.0.8   cal 4it  -96 x3            of 4
 System 7.0.1   cal 4it  -86 x2  -136 x1   of 5
 ```
 
-**Decisive on 4.1 and 6.0.8: −96, three items of four.** And the
-runner-up on 4.1 is `−94` — the true offset's two-byte neighbour, trailing
-it. That is the shape a working discriminator should have, and it is
-better evidence than the winner alone.
+On 4.1 and 6.0.8, −96 wins with three of four items; on 4.1 the runner-up
+is the neighbouring −94. On 7.0.1 no offset explains all items, −136 was
+the minority, and the offset was treated as unknown. (Section 34 found the
+cause in the test disk.)
 
-**Not decisive on 7.0.1.** No offset explains all four items; −86 covers
-two and −136 — which is what the single-item version reported — covers
-one. So the earlier −136 was the minority answer, and neither value is
-established. Either that Finder's records are not uniform, or some names
-are not being matched. **The System 7 offset should be treated as unknown
-rather than as −136**, which is a correction to the previous section.
-
-*What the numbers do establish is the method*: on the two systems where a
-clear winner exists, it is the same value that was found independently
-and, on System 6, verified against a position the Finder later wrote.
-
-### And `_GetFileInfo` is not how System 4.1 reads a folder
-
-The guess was that a 1987 Finder would use `PBGetFInfo` on `_GetFileInfo`
-rather than `PBGetCatInfo`, which would explain why nothing pairs there.
-Counted:
+Counting `_GetFileInfo` calls on 4.1:
 
 ```
 sys 00000410   gfi 7
 ```
 
-**Seven calls in an entire session**, including opening a window. That is
-not an enumeration; it is not the mechanism. The hypothesis is wrong.
+Seven calls in a session, including opening a window, so it is not how
+Finder 5.5 reads a folder. The next guess was the `DeskTop` file
+(`FNDR`/`ERIK`) at the volume root.
 
-*The next lead, unpursued:* that volume's root holds a file called
-`DeskTop`, type `FNDR`/`ERIK`. Finders of that era kept their own database
-of what a window contains, and reading it would need no per-item File
-Manager call at all — which would fit a count of seven.
-
----
-
-## System 4.1 takes a drag. The answer was a census, not a fourth guess.
+## 32. System 4.1 takes a drag after two System 6 assumptions were removed
 
 ```
 System 4.1     drags: 1 mb=1 mv=7 fail=0
@@ -2062,101 +979,45 @@ System 6.0.8   drags: 1 mb=1 mv=7 fail=0
 System 7.0.1   drags: 1 mb=7 mv=6 fail=1
 ```
 
-**All three systems without a Drag Manager now take a drag**, from April
-1987 to 1991.
-
-### Three guesses, then one measurement
-
-How System 4.1 reads a folder was guessed three times and wrong three
-times: that it used `PBGetCatInfo` in some other way, then `PBGetFInfo`
-on `_GetFileInfo` (counted: **7 calls in a session**, not an
-enumeration), then the `DeskTop` file at the volume root.
-
-A census by selector settled it in one run:
+After three wrong guesses, a census of `_HFSDispatch` selectors settled
+it:
 
 ```
 sys 00000410   gfi 7   hfs 129
 sel 9:127  10:1  11:1
 ```
 
-**It uses `PBGetCatInfo` — selector 9 — 127 times out of 129.** The call
-was never the problem.
+Finder 5.5 uses `PBGetCatInfo` (127 of 129 calls). The rule had two
+System 6 assumptions:
 
-### What was wrong were two System 6 assumptions in the rule
+- It required a leading `ioFDirIndex = -1` to start a burst. Finder 5.5
+  does not make that call.
+- It recorded the pair only on a call other than GetCatInfo. On 4.1 there
+  are three such calls in a session.
 
-**It required a leading `ioFDirIndex` of −1 to start a burst.** That is how
-System 6 and 7 begin reading a folder. System 4.1 simply does not make
-that call, so the burst never started.
+The rule now does two steps on every call, in this order: if the front
+window has changed, record the pending folder against it; then remember
+this call's folder. The looser rule is safe because pairs are checked
+against the window title (section 25).
 
-**And it recorded the pair only on a call that was NOT GetCatInfo.** That
-works where a folder read is bracketed by other traffic; on 4.1 there are
-three such calls in a whole session, so the check ran three times and
-never at the right moment.
+Two silent bugs of the author's own: the census scaled `D0`, the selector
+the real trap still needs and that the pairing compares with 9; it was
+restored before the trap ran, but everything in between saw a doubled
+selector (found by reading the code). And two edits had not applied
+(anchor text no longer matched and the replace changed nothing), so runs
+measured the old build.
 
-Both are gone. The rule is now two steps in this order, on **every** call:
-record a pending folder if the front window has changed, then remember
-this call's folder. The order is the fix — it catches a run of GetCatInfo
-calls with the window changing part way through.
+## 33. One sender binary pairs on all three systems once the panel finalises pairs at idle
 
-**Being looser costs nothing, because a pair is checked against the
-window's title before it is believed.** That check was added for System 7,
-where the burst rule mispaired; here it is what makes relaxing the rule
-safe. A guard built for one system paid for a fix on another.
+The section 32 result came from the diagnostic build. The sender-only
+build took no drag on 4.1: the report's folder walks on every redraw were
+supplying the `PBGetCatInfo` call the rule needed after the window was
+made. Systems 6 and 7 provide that call (two `PBGetWDInfo` calls after
+creating a window); Finder 5.5 does not (`sel 9:127 10:1 11:1`).
 
-### Two bugs of my own, both silent
-
-- **The census scaled `D0`** — which is the selector the real trap still
-  has to receive, and which the pairing compares against 9. It was
-  restored before the trap ran, so nothing crashed; everything in between
-  saw a doubled selector. Caught by reading the code rather than by a
-  symptom.
-- **Two edits did nothing at all.** Anchor text that no longer matched, a
-  `replace` that silently changed nothing, and a run that measured the old
-  build — the same class as the `--raise-window` implementation deleted
-  earlier. Both times the tell was in the output and both times I read the
-  output as a result. **An edit that does not apply should be as loud as
-  one that fails to compile.**
-
----
-
-## One method, three systems — and asking for that exposed a real bug
-
-The question was whether the System 4.1 fix could be used on 6.0.8 and
-7.0.1 as well. It already was: the fix was not a special case but the
-removal of two System 6 assumptions, so there is one rule. But *checking*
-that claim rather than asserting it is what found the following.
-
-### The instrumented build was changing what it measured
-
-`4.1 takes a drag` was measured with the **diagnostic** build. Run the
-**sender-only** build on the same machine and it takes no drag at all.
-
-The report walks folders on every redraw. That traffic is `PBGetCatInfo`,
-it goes through the patch, and **it supplied the very call the pairing
-rule was waiting for.** The sender makes no such calls, so on 4.1 it
-paired nothing.
-
-*A diagnostic that changes the thing it measures* — and the only reason it
-came to light is that "is this generic?" was treated as a question to test
-rather than a claim to defend.
-
-### What the rule was actually missing
-
-It needs a call **after** the window has been made, to notice the front
-window changed. System 6 and 7 provide one — the Finder calls
-`PBGetWDInfo` twice immediately after creating a window. System 4.1 does
-not: its whole session is `sel 9:127 10:1 11:1`, and neither of those two
-falls in the right place.
-
-So the finalising step no longer waits for anybody's File Manager call.
-**The panel is running anyway**: on its idle time it looks to see whether
-the front window has changed since the patch remembered a folder, and
-records the pair itself. No trap, no version test, nothing to depend on
-the Finder doing.
-
-### The result: one binary, three systems
-
-The same `WProbe-min.bin`, unmodified between runs:
+The panel now finalises pairs on its idle time: if the front window has
+changed since the patch remembered a folder, it records the pair. The
+same `WProbe-min.bin`, unchanged between runs:
 
 | | |
 |---|---|
@@ -2164,25 +1025,13 @@ The same `WProbe-min.bin`, unmodified between runs:
 | System 6.0.8 | `dropped System Folder elsewhere` |
 | System 7.0.1 | `dropped System Folder on us` |
 
-*(`elsewhere` on 6.0.8 is correct — the drop there lands on the Finder's
-window, because the harness now drags while it is frontmost.)*
+(`elsewhere` on 6.0.8 was correct: the drop landed on the Finder's
+window, frontmost in that run.) The sender has no version test. Its only
+system-specific constants are `windowKind >= 8` and selector 9;
+`SysVersion` appears only in the diagnostic build, to guard Gestalt.
+Sender 3181 bytes.
 
-**And there is no version test anywhere in the sender.** Checked rather
-than claimed: the only system-shaped constants left are `windowKind >= 8`
-— `userKind`, documented, and true from 1987 to 1991 — and `_HFSDispatch`
-selector 9. `SysVersion` appears once, inside the diagnostic build, to
-decide whether Gestalt may be called at all.
-
-**3181 bytes**, one code path, four years of Finders.
-
----
-
-## The drop lands on the panel's own window, on all three
-
-Asked directly, because it is the thing the host would actually use — a
-file dragged out of the Finder and let go on the control panel.
-
-Same `WProbe-min.bin`, the sender only:
+Drops on the panel's own window, sender only:
 
 | | drop point | result |
 |---|---|---|
@@ -2190,74 +1039,34 @@ Same `WProbe-min.bin`, the sender only:
 | System 6.0.8 | 300,275 | `dropped System Folder on us` |
 | System 7.0.1 | 250,150 | `dropped System Folder on us` |
 
-The System 6 case needed a drop point of `300,275` rather than the
-`300,200` used before, and the reason is worth keeping: the harness now
-drags while the **Finder's** window is frontmost, so `300,200` is over
-that window and resolves to it — correctly. The panel extends below it,
-and a drop at `300,275` is over a part of the panel nothing covers.
+On 6.0.8 the Finder's window was frontmost and covered `300,200`; at
+`300,275` the panel, behind it, was the frontmost window containing the
+point, and the drop resolved to the panel. That is the behaviour a user
+expects and the Drag Manager provides.
 
-**Which also shows the resolution has the right semantic.** The panel is
-*behind* the Finder's window at that moment, and the drop still resolves
-to the panel, because what is being asked is "the frontmost window
-containing this point" rather than "the frontmost window". Dropping on a
-visible part of a background window means that window, which is what a
-user would expect and what the Drag Manager does on the systems that
-have one.
+## 34. Unplaced items can be dragged on 4.1 and 6.0.8; the 7.0.1 failure came from the test disk
 
----
+The calibrated heap lookup moved into the sender:
 
-## Dragging a file the catalog places nowhere — wired in, and it works on two of three
+- calibrate once from items the catalog places, requiring two to agree;
+- if the source folder has no placed items, calibrate from the volume
+  root, since the offset belongs to the Finder;
+- in `file_at`, an item at `0,0` takes its position from the heap.
 
-The last functional hole. An item with `fdLocation` `0,0` has never been
-placed by a Finder and the catalog cannot say where its icon is, so it
-could not be picked up at all. The calibrated heap lookup is now in the
-**sender**, not only in the report:
-
-- calibrate once, from items the catalog *does* place, requiring **two to
-  agree** before an offset is used;
-- fall back to the volume root if the folder being dragged from has no
-  placed items, because the offset is a property of the **Finder** and any
-  laid-out folder will calibrate it;
-- and in `file_at`, an item at `0,0` gets its position from the Finder's
-  heap instead.
-
-*Measured*, same sender-only binary, dragging an item whose catalog entry
-reads `0,0`:
+Dragging an item whose catalog position is `0,0`:
 
 | | |
 |---|---|
 | System 4.1 | `dropped Alpha on us` |
 | System 6.0.8 | `dropped Alpha on us` |
-| System 7.0.1 | **no drag** |
+| System 7.0.1 | no drag |
 
-**System 7.0.1 fails for the reason already recorded**: its calibration is
-not decisive. Four placed items give `−86 ×2` and `−136 ×1` — no offset
-explains them all — so whichever is taken is unreliable, and the lookup
-does not find the icon.
+A missing or wrong offset means the item is not found; it never picks up
+another file. `cal 0it none` in the diagnostic build is the calibration
+declining when the source folder held only one unplaced file. Sender 3899
+bytes (+718).
 
-**And the failure is the safe one.** A wrong or missing offset means the
-item is simply not found, which is where it was before any of this
-existed. It does not pick up a different file. The guard that makes that
-true is the same one throughout: an offset has to reproduce positions the
-catalog already states, and two items have to agree, before it is used at
-all.
-
-`cal 0it none` in the diagnostic build is that guard working — the folder
-being dragged from held one unplaced file and nothing to calibrate from,
-so the calibration declined rather than guessed.
-
-**Sender: 3899 bytes**, up 718 for the calibration and the lookup.
-
-*What would close System 7.0.1* is understanding why no single offset
-covers all four of its placed items — whether its records are not uniform
-or some names are being matched in the wrong place. That is the same
-loose end the calibration section already names.
-
----
-
-## Why the offsets disagreed: it was never the Finder, it was the layout
-
-The per-item detail on System 7.0.1, rather than the tally:
+Per-item detail on 7.0.1:
 
 ```
 d 256,0   -136 -86 -84   Alpha
@@ -2265,14 +1074,9 @@ f 300,20   -             Placed
 f  64,0   -86            Read Me
 ```
 
-**Every icon on that primed disk sits at `v = 0`.** The four bytes searched
-for are the `Point` itself, so an item at `v=0` is searched for as
-`00 00 00 hh` — a pattern that occurs all over a heap. `Alpha` alone
-matched at −136, −86 and −84, and no tally can choose between three
-coincidences and a fact.
-
-System 6's disk has its items at `v = 1`, `50` and `−1`. Those are rare
-patterns, they agree, and it calibrates cleanly:
+Every icon on that primed disk had `v = 0`. The search pattern for such a
+point is `00 00 00 hh`, which occurs all over a heap; `Alpha` matched at
+−136, −86 and −84. System 6's items are at `v = 1`, `50` and `−1`:
 
 ```
 d  64,0   -96 -94   Alpha
@@ -2280,84 +1084,32 @@ f 273,1   -96       Font/DA Mover
 d  28,50  -96       Microsoft Word
 ```
 
-Note `Alpha` there: at `64,0` it yields the right answer **and** a spurious
-neighbour, exactly as the weak-signature theory predicts, while the two
-strongly-placed items yield only `−96`.
+There, `Alpha` at `64,0` also produced a spurious neighbour while the
+others gave only −96. The disagreement came from the 7.0.1 disk being
+primed into a single row; earlier sections that attributed it to the
+System 7 Finder were wrong.
 
-**So the difference between the systems was not the Finder's record
-layout.** It was where the icons happened to sit — and System 7.0.1's disk
-had been primed into a single row, which is the worst possible case.
-Several sections above attribute this to System 7 and are wrong.
+Fix: calibrate only from positions with both components non-zero, and
+decline if none remain. Results: 4.1 and 6.0.8 `dropped Alpha on us`;
+7.0.1 declines (no usable item on that disk). `Placed` has catalog
+position `300,20`, written by the panel itself, and yields nothing
+because the Finder never drew it there. 7.0.1's Control Panels folder
+(13 items, several rows) could calibrate, but only the source folder and
+the root were tried.
 
-### The fix, and it is the same discipline as everything else
+## 35. Using the press as calibration evidence still does not fix 7.0.1
 
-Calibrate only from a position that can **discriminate**: both components
-non-zero. That costs the items that cannot tell an answer from a
-coincidence and keeps the ones that can. If none remain, the calibration
-declines — the safe failure — rather than choosing between three offsets
-that all "fit".
+Two additions for disks with nothing well placed:
 
-*Re-measured with the filter in, sender-only build, dragging an item whose
-catalog entry reads `0,0`:*
-
-| | |
-|---|---|
-| System 4.1 | `dropped Alpha on us` |
-| System 6.0.8 | `dropped Alpha on us` |
-| System 7.0.1 | declines — that disk has no discriminating item |
-
-**And `Placed` is worth one line of its own.** Its catalog says `300,20`,
-which is strong, and it yields nothing at all — because the panel wrote
-that position itself and the Finder never drew the icon there. An item
-whose catalog position the Finder has not honoured is exactly an item the
-heap will not corroborate, and the search correctly says so.
-
-*What would let 7.0.1 calibrate* is one folder laid out in more than one
-row, since a second row has `v != 0`. Its Control Panels folder has
-thirteen items and is certainly multi-row; the calibration currently tries
-only the dragged-from folder and the volume root.
-
----
-
-## Working around a disk with nothing well-placed on it
-
-Requiring a strongly-placed item was safe and often useless: a single row
-of icons is a perfectly ordinary way for a folder to look, and on such a
-disk the calibration simply declines. Two workarounds, both now in.
-
-### 1. A candidate must explain every item it can be checked against
-
-Not just one. For a candidate offset, every item whose name is found in
-the heap must fit: exactly, for the ones the catalog places; and as a
-position inside the window that is showing it, for the ones it does not.
-That second clause uses the **unplaced** items as evidence — the very ones
-a well-placed item cannot help with.
-
-An item whose name is not in the heap is passed over rather than treated
-as a contradiction. Requiring every item to be found made every offset
-fail on a disk where some names never appear.
-
-### 2. The click is the constraint that was being thrown away
-
-The decisive one. When this runs, **the user has just pressed on the
-icon** — so its position is known to within 32 pixels out of a screen of
-512 by 342. That is a far stronger constraint than any placed item's, and
-it is available exactly when it is needed.
-
-So the click picks the candidate and the placed items only have to
-**corroborate** it: an offset that puts the pressed icon under the pointer
-*and* reproduces a position the catalog states is not a coincidence worth
-worrying about. One corroboration is then enough, where three agreeing
-items are needed without a click.
-
-And because the folder being dragged from may hold nothing else at all —
-a new folder with one new file in it is exactly the case this is for — the
-calibration reads a **second folder** purely to corroborate. The offset is
-a property of the Finder, so any laid-out folder will do.
-
-### Where that leaves it
-
-*Sender-only build, dragging an item whose catalog entry reads `0,0`:*
+1. A candidate offset must fit every item whose name is found in the
+   heap: exactly for placed items, and inside the showing window for
+   unplaced ones. Items whose name is not found are skipped; requiring
+   all names made every offset fail on disks where some never appear.
+2. The press locates the dragged icon to within 32 pixels on a 512 × 342
+   screen. The press picks the candidate and one placed item
+   corroborating it is enough, where three agreeing items are needed
+   otherwise. Because the source folder may hold nothing else, a second
+   folder is read just to corroborate.
 
 | | |
 |---|---|
@@ -2365,31 +1117,16 @@ a property of the Finder, so any laid-out folder will do.
 | System 6.0.8 | `dropped Alpha on us` |
 | System 7.0.1 | still no drag |
 
-**System 7.0.1 still does not calibrate**, and I have not found why. The
-disk is the hard case — every icon in one row at `v=0`, and the file being
-dragged is alone in its folder — but the click constraint was supposed to
-be enough for exactly that, and it is not. What is known: `off 0/0`, so no
-candidate survives; the paired folder and the root are both being read;
-and the same code calibrates on the two older systems.
+On 7.0.1 `off 0/0`: no candidate survived, although the paired folder and
+the root were both read. The cause was not found; the next step would
+have been to print the candidates the press admits.
 
-**The failure remains the safe one** — the item is not found, which is
-where it was before any of this — and the two systems that need this
-machinery most are the two it works on. But this is an unfinished
-investigation and not a solved problem, and the next step is to print the
-candidate offsets the click admits on 7.0.1 rather than only the verdict.
+## 36. The selection is not stored near the name
 
----
-
-## Does the Finder mark what is selected? Not where the name is.
-
-The idea: a user who has pressed an icon has **selected** it, and a
-selection is a fact the Finder must hold — where a position is one it may
-never have written. If the selection were marked near the name, the
-dragged file could be identified with no icon position at all and the
-whole `0,0` problem would go away.
-
-*Tested* by checksumming the 128 bytes before each item's name and running
-twice with **different icons clicked**:
+Idea: a pressed icon is selected, and if the selection were marked near
+the name, the dragged item could be found without any position. The 128
+bytes before each name were checksummed in two runs with different icons
+clicked:
 
 ```
 clicked System Folder        clicked Alpha
@@ -2398,87 +1135,28 @@ clicked System Folder        clicked Alpha
  EDC2 Font/DA M               EDC2 Font/DA M
 ```
 
-**Byte for byte identical.** Selecting `Alpha` changed nothing in the 128
-bytes before its name.
-
-### Two readings, and the second is a limitation of the test
-
-**Either the selection is not marked there** — it may be elsewhere in the
-record, or in a structure of its own.
-
-**Or it was already cleared by the time the panel could look.** This is the
-honest caveat and it is a real one: to read the report the panel has to be
-opened, which means going to the Apple menu, which deactivates the
-Finder's window. A highlight bit that clears on deactivation would be gone
-before anything could see it. The test cannot currently distinguish those
-two, because the panel has no way to look while the Finder is still
-active.
-
-### And one thing it does say
-
-The bytes around the name are **stable across selection**, which is
-consistent with what is found by name being a directory or name cache
-rather than a live per-icon record. If so, that would also bear on the
-offset trouble: a cache would hold the position the catalog last wrote and
-not necessarily the one the Finder is drawing — which is exactly the
-distinction that made `Placed` yield nothing.
-
-*What would settle it* is reading the bytes from inside the `_FindWindow`
-patch, while the Finder is active and the click is being handled, rather
-than from the panel afterwards. That is a few lines — the patch already
-runs at exactly the right moment — and it is where this should go next.
-
----
-
-## Reading the selection from inside the patch: still not there
-
-The previous test had a real flaw — the panel can only look after the
-Finder's window has been deactivated, so a highlight that clears on
-deactivation would already be gone. Fixed, and the answer did not change.
-
-*How*: the name addresses are cached once at idle, so the checksum itself
-is cheap enough to take **inside the `_FindWindow` patch** — while the
-Finder is frontmost and a click is being handled. And since the Finder
-selects *after* `_FindWindow` returns, a press can never see its own
-selection, only the one left by the press before it. So the harness
-presses twice: the second press reads the first one's selection.
+Identical. Because the panel can look only after the Finder's window has
+been deactivated, the test was repeated from inside the `_FindWindow`
+patch, with name addresses cached at idle. The Finder selects after
+`_FindWindow` returns, so the harness pressed twice and the second press
+read the first one's selection:
 
 ```
 selected Alpha, then pressed     snap 0280 6682 EDC2 96D6
 selected StuffIt, then pressed   snap 0280 6682 EDC2 96D6
 ```
 
-**Identical.** Read at the right moment, in the right context, with the
-Finder active and different icons selected: the 128 bytes before each
-item's name do not carry which item is selected.
+Identical again. The records found by name hold positions (including
+unplaced items', which is why 4.1 and 6.0.8 work) but not selection.
+`Placed` gave nothing because its catalog entry was changed behind the
+Finder's back and the heap did not follow. Finding the selection would
+need a heap-wide search for bytes that change between presses, and was
+not pursued.
 
-### What this leaves, and it is a coherent picture
+## 37. The sender stands aside where a Drag Manager exists
 
-The structure found by name holds **positions** and not **UI state**:
-
-- unplaced items' positions *are* there, which is why the drag works on
-  4.1 and 6.0.8 at all;
-- `Placed` yielded nothing, because its `fdLocation` was changed in the
-  catalog behind the Finder's back and what is in the heap did not follow;
-- and selection is not there at all.
-
-That is consistent with a per-item record the Finder keeps in order to
-lay a window out, with selection tracked somewhere else entirely.
-
-**So this line is closed for that neighbourhood.** Finding the selection
-would mean searching the heap for something that *changes* between two
-presses rather than looking where the name is — which is a different and
-much wider search, and one whose result would still be a Finder-private
-structure. The position route already works on the two systems that need
-it, and it is checked; a selection route would have to earn the same.
-
----
-
-## The switch: probe for a Drag Manager, and stand aside where there is one
-
-The design has always been "our machinery only where there is no Drag
-Manager". That is now enforced in the code: `patch_install` asks, and
-where the answer is yes it installs nothing at all.
+`patch_install` probes `Gestalt('drag')` and installs nothing if it is
+present:
 
 ```
 System 7.5.3   Drag Manager present: standing aside
@@ -2487,110 +1165,58 @@ System 6.0.8   dropped Alpha on us
 System 4.1     dropped Alpha on us
 ```
 
-### Why it is a probe and not a version test
+A version rule would be wrong: 7.5 ships a Drag Manager, but 7.0 and 7.1
+have one only if Apple's extension is installed, and stock 7.0.1 answers
+−5551. The version is read only to decide whether `_Gestalt` may be called
+(from 6.0.4), from `SysVersion` at `0x015A`.
 
-Tempting to say "System 7 and later use the official one". **It would be
-wrong on the case that motivates it.** System 7.5 ships a Drag Manager;
-7.0 and 7.1 have one *only if the user installed Apple's extension*. A
-stock 7.0.1 measures as `absent (-5551)`, and a version rule would hand
-the work to something that is not there.
+Two bugs found:
 
-`Gestalt('drag')` answers the real question. The version is consulted for
-exactly one thing: `_Gestalt` did not exist before System 6.0.4, so on an
-older machine it must not be called — read from `SysVersion` at `0x015A`,
-which needs no trap, because the trap-table check that would normally
-guard such a call is what took System 4.1 down with an ID = 12.
+- The inline `Gestalt` listed only its two argument registers as
+  clobbered. A trap may use D0–D2 and A0–A1. It did no harm on 7.5.3,
+  which returns straight away.
+- Calibration swept the whole application heap (a megabyte or several)
+  inside the trap patch while holding the mouse. System 6 got away with
+  it; on 7.0.1 the drag stopped working, while the diagnostic build,
+  already calibrated, hid it. Calibration now runs at idle. As with the
+  folder walk in section 14, expensive work must not run while the sender
+  holds the machine.
 
-### Two bugs this shook out, and the second is the interesting one
+## 38. Stock System 7.0.1 is reliable for placed files
 
-**A missing clobber list.** The inline `Gestalt` declared only the two
-registers carrying its arguments. A Toolbox trap may use all of D0–D2 and
-A0–A1, so the compiler was free to keep something live across it. *A
-missing clobber does not fail where it is written*: 7.5.3, which returns
-before reaching anything else, was fine.
-
-**Calibrating inside the drag.** The bigger one. The calibration sweeps
-the whole application heap — a megabyte on a 1 MB machine, several on a
-4 MB one — and it was running inside the trap patch, holding the mouse,
-with the Finder stopped behind it. System 6 was small enough to get away
-with it. **System 7.0.1 was not: the drag stopped working entirely**,
-while the instrumented build, which had already calibrated, carried on
-fine and hid it.
-
-It happens at idle now, where a slow sweep costs nothing and holds
-nobody. That is the same rule as moving the folder walk to after the mark
-is drawn, arriving a second time: **do not do expensive work while you
-have the machine.** Twice now the symptom has been "the drag silently
-stops working on the larger system", and twice the cause has been work
-done in the wrong place rather than work done wrongly.
-
----
-
-## How reliable is stock System 7.0.1 actually? Counted, not asserted.
-
-A fair challenge: after the calibration fix there was exactly **one**
-successful sender run on 7.0.1, which is an observation and not a claim
-about reliability. So it was repeated.
+After the calibration fix there had been one successful 7.0.1 run, so it
+was repeated:
 
 | case | result |
 |---|---|
-| a file the catalog places | **4 runs, 4 successes** — `dropped System Folder on us` |
-| a file the catalog places nowhere | still fails |
+| a file the catalog places | 4 runs, 4 successes (`dropped System Folder on us`) |
+| a file the catalog does not place | still fails |
 
-**So the placed case is reliable there now**, against a clear pattern of
-failures before, and the earlier unreliability was real with two causes,
-both found: the harness aiming at a window the panel covered, and the
-calibration sweeping a 4 MB heap from inside the drag. Neither was
-mysterious once measured; both looked like "System 7 does not work".
+The earlier failures had two causes: the harness aiming at a window the
+panel covered, and calibration sweeping a 4 MB heap inside the drag.
+Moving calibration to idle did not fix the unplaced case, so it is not a
+timing problem; the disk gives the calibration nothing to discriminate
+with. A disk image a user keeps on their Mac has normally been placed by
+the Finder; a freshly written file can be fixed by closing and reopening
+its window.
 
-**The unplaced case still does not work on 7.0.1**, and moving the
-calibration to idle did not change it — so it is not a time problem. It
-is the one recorded above: that disk's icons give the calibration nothing
-it can discriminate with.
+## 39. Plan for the host program
 
-### What that means in practice
+The original named the host's files line by line; this is a summary.
+Integration waited because the files involved held another session's
+uncommitted work.
 
-For the case this is actually for — a user dragging a disk image they
-keep on their Mac — the file is almost certainly placed, because it got
-there through a Finder and has been in a window that was closed. The
-unplaced case is the freshly-arrived-from-a-tool one, and it has a true
-one-action answer: close the window and open it again.
+The host's cdev was 38740 bytes of code resource and the sender 4676, so
+the panel would grow to about 43.4 KB, a 12% increase in something that
+lives in the System 6 system heap on a machine where the panel had once
+failed to install with `memFullErr`. A run at the 1 MB floor was required
+before believing it, since such failures are intermittent (fragmentation
+as much as exhaustion).
 
-So on stock 7.0.1 the honest summary is **works, with one documented
-exception that the user can clear themselves** — rather than either
-"works" or "does not work reliably".
-
----
-
-## Putting this into the host program: the plan, and what it costs
-
-*Summarised: the original named the host's own source files and
-documents line by line.*
-
-Not started at the time of writing, and deliberately: the files it would
-have to edit had uncommitted work from another session in them, and
-editing alongside that is the one thing likely to lose somebody's work.
-It waited for a clean tree.
-
-**What it costs, which is a decision rather than a detail.** The host's
-cdev was **38740 bytes** of code resource. The sender is **4676**, so the
-panel becomes about **43.4 KB** — a twelve percent increase in something
-that lives in the System 6 system heap, on a machine where that panel had
-already once failed to install with `memFullErr`. So a run at the 1 MB
-floor before any of it is believed, because the failure is intermittent —
-heap fragmentation as much as exhaustion — and one successful install
-proves less than it looks like.
-
-**Stage one — the sender.** Two new files that nothing else references,
-and three calls in the panel: install at `initDev`, remove at `closeDev`,
-finish a pairing at `nulDev`. A drop on the panel's own window arrives as
-vRefNum, dirID and name — exactly what the panel's Load button already
-hands its loading path — so this adds a second door to that path and
-changes nothing after it.
-
-**Stage two — the Drag Manager, for 7.5 and later.** The sender stands
-aside where `Gestalt('drag')` says one exists, so without stage two those
-systems have no drag. A receive handler is small, supported, and the seam
-is the same Gestalt call: **a capability probed, never a version tested**,
-and the measurement that forces it is that stock System 7.0.1 has no Drag
-Manager. A separate piece of work, and a separate commit.
+- Stage one, the sender: two new files and three calls in the panel:
+  install at `initDev`, remove at `closeDev`, finish pairing at `nulDev`.
+  A drop arrives as vRefNum, dirID and name, which is what the panel's
+  Load button already passes to its loading path.
+- Stage two, a Drag Manager receive handler for 7.5 and later, where the
+  sender stands aside. The switch is the same Gestalt call. A separate
+  piece of work and a separate commit.

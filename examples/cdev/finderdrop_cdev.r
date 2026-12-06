@@ -1,9 +1,8 @@
 /*
- * finderdrop_cdev.r — the FinderDrop example control panel, as a Control
- * Panel file: the code, the rectangle it lives in, its one item, a
- * machine mask and an icon, all at resource ID -4064, which is where the
- * Control Panel looks.  Built by build.sh, which runs Rez where the code
- * resource is.
+ * finderdrop_cdev.r — the resources of the FinderDrop example control
+ * panel: the code, the rectangle it draws in, its one dialog item, a
+ * machine mask and an icon, all at ID -4064, where the Control Panel
+ * looks.  build.sh runs Rez in the directory holding the code.
  *
  * SPDX-License-Identifier: 0BSD
  * Copyright (C) 2026 by the FinderDrop authors (LICENSE).
@@ -11,27 +10,27 @@
 
 #include "Multiverse.r"
 
-/* locked: a code resource must not move while it runs. */
+/* Locked, so the code does not move while it runs. */
 data 'cdev' (-4064, "FinderDrop", locked) {
     $$read("FinderDrop.cdev")
 };
 
 /*
- * The rectangle Apple's own General panel occupies on System 6.0.8: from
- * left 87, where the icon list ends, to the window's right at 321 and
- * bottom at 253.  System 7 gives the panel a window this size.
+ * The panel's rectangle, the same as Apple's General panel on System
+ * 6.0.8: left 87, where the icon list ends, to right 321 and bottom 253.
+ * System 7 gives the panel a window of this size.
  */
 data 'nrct' (-4064, "FinderDrop", purgeable) {
     $"0001"                     /* one rectangle                       */
     $"0000 0057 00FD 0141"      /* top 0, left 87, bottom 253, right 321 */
 };
 
-/* softMask $FFFF, hardMask 0: ask the cdev (macDev), which says yes. */
+/* softMask $FFFF, hardMask 0: the Control Panel asks the cdev (macDev). */
 data 'mach' (-4064, "FinderDrop", purgeable) {
     $"FFFF 0000"
 };
 
-/* One user item, disabled, which is where the panel draws. */
+/* One disabled user item: the area the panel draws in. */
 resource 'DITL' (-4064, "FinderDrop", purgeable) {
     {
         { 4, 90, 249, 318 }, UserItem { disabled }
@@ -77,11 +76,11 @@ data 'ICN#' (128, "FinderDrop", purgeable) {
 };
 
 /*
- * The Finder's view of the file, which the Control Panel also reads
- * (Inside Macintosh V lists BNDL, FREF and the owner's signature among a
- * cdev file's resources): the creator's signature, the file reference
- * naming type 'cdev', and the bundle tying the icon to it.  build.sh sets
- * the bundle bit Rez leaves clear.
+ * The file's bundle, read by the Finder and the Control Panel: the
+ * creator's signature, a file reference for type 'cdev', and the bundle
+ * tying the icon to it (Inside Macintosh V lists these among a cdev
+ * file's resources).  build.sh sets the file's bundle bit, which Rez
+ * leaves clear.
  */
 type 'FDcp' as 'STR ';
 

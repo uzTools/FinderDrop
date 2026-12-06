@@ -5,19 +5,23 @@
  * SPDX-License-Identifier: 0BSD
  * Copyright (C) 2026 by the FinderDrop authors (LICENSE).
  *
- * A desk accessory is a driver: this header is what the Device Manager
- * and the Desk Manager read.  Its flags say the DA wants to stay locked
- * while open (its code holds FinderDrop's trap patches), periodic time
- * (accRun, which is when FinderDrop runs), Control calls for its
- * window's events, and the goodbye kiss: the Control call that comes
- * instead of Close when the heap it lives in goes from under it.  Its
- * name, which the Apple menu shows, begins with a NUL byte, as every
+ * A desk accessory is a driver, and this header is what the Device
+ * Manager and the Desk Manager read.  The flags ask for:
+ *
+ *   dNeedLock     the code stays locked while open, since it holds
+ *                 FinderDrop's trap patches;
+ *   dNeedTime     periodic accRun calls, where fdrop_idle is called;
+ *   dNeedGoodbye  the goodbye kiss, a Control call with csCode -1 that
+ *                 comes instead of Close when the DA's heap goes away;
+ *   dCtlEnable    Control calls, for the window's events.
+ *
+ * The name, shown in the Apple menu, begins with a NUL byte, as every
  * desk accessory's does.
  *
- * Each stub hands the parameter block and the DCE to the C function.
- * Control and Prime finish through jIODone unless the call was immediate.
- * bsr and bra, never jsr and jmp: the resource is loaded wherever the
- * heap had room and is never relocated, so nothing may be absolute.
+ * Each stub passes the parameter block and the DCE to a C function.
+ * Prime, Control and Status then finish through jIODone unless the call
+ * was immediate.  Branches are PC-relative (bsr, bra) because the
+ * resource is never relocated.
  */
 	.section .text.drvrheader,"ax",@progbits
 	.globl	DAStart

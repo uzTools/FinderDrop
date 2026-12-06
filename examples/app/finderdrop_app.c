@@ -4,67 +4,36 @@
  * SPDX-License-Identifier: 0BSD
  * Copyright (C) 2026 by the FinderDrop authors (LICENSE).
  *
- * An application that does nothing but be dropped on: drag files,
- * folders or disks from the Finder onto its window and it lists each one.
- * It is the smallest complete use of FinderDrop in an application,
- * written to be read.  It doubles as a debugger: built with
- * -DFDROP_DIAG=1, the window also shows the library's diagnostic words.
+ * An application with one window.  Drag files, folders or disks from the
+ * Finder onto the window and it lists each one.  Built with
+ * -DFDROP_DIAG=1, it also shows the library's diagnostic words.
  *
- * WHERE AN APPLICATION CAN BE DROPPED ON.  Only where the Finder is still
- * running beside it: under MultiFinder (System 4.2 to 6.0.8), and on
- * System 7.5 and later, or System 7 with Apple's Macintosh Drag and Drop
- * extension, where FinderDrop uses the Drag Manager.  A plain System 7.0
- * or 7.1 sends it nothing.  Without MultiFinder, launching an
- * application quits the Finder, so there is nothing to drag from;
- * FinderDrop then installs nothing, and this window says so.  On System
- * 6 under MultiFinder the Finder comes to the front when its icon is
- * pressed, so drop on the part of this window the Finder's windows leave
- * showing.
+ * The FinderDrop calls, and where this file makes them:
  *
- * THE CALLS A HOST MAKES, and where this file makes them:
+ *   fdrop_install        in main, after the window is made
+ *   fdrop_idle           in main, on every pass of the event loop
+ *   fdrop_take_drop      in take_drops, after fdrop_idle, until it
+ *                        returns false
+ *   fdrop_remove         in main, before quitting
+ *   fdrop_replace_queue  in grow_queue, when a drag needs a bigger queue
  *
- *   fdrop_install(window, queue, n, room)  after the window is made (main)
- *   fdrop_idle()            on every pass of the event loop  (main)
- *   fdrop_take_drop(...)    after fdrop_idle, until it says no   (take_drops)
- *   fdrop_remove(window)    before quitting                  (main)
- *   fdrop_requeue(...)      from room(), to make the queue bigger
- *   fdrop_have_drag_manager()   only to say which door is open
+ * fdrop_have_drag_manager and fdrop_can_drop are only asked so the
+ * window can say how drops arrive.
  *
- * THE QUEUE IS OURS, and sized by asking the heap.  FinderDrop keeps the
- * drops in memory this file hands it, and a drag of more items than it
- * holds is refused whole.  The queue is a pointer, because it must not
- * move while FinderDrop is installed, made when the window is, as big as
- * a sixteenth of the largest free block allows (queue_size).  Without a
- * Drag Manager that is what one drag can bring.  With one, room() is
- * called when a drag needs more, in this application's own context, and
- * makes a queue big enough for it: as many items as the heap holds.
+ * What the application must do for FinderDrop:
  *
- * WHAT A DROP IS.  Every item arrives as three things: a volume reference
- * number, a directory ID and a name, an FSSpec in all but type.  A file
- * or a folder is its volume, the directory it is IN, and its name.  A
- * disk is its volume, directory 1 (the parent of every root) and the
- * volume's name.  A folder on an MFS volume, which the File Manager has
- * no name for, arrives as the files in it, each with directory 0.  The
- * Trash arrives as the startup disk's Trash folder where the system
- * keeps one, and is left out where it does not (System 6).  What an item
- * IS, the program asks the File Manager: see what_is() below.
+ *   - Give FinderDrop a queue that does not move (a Ptr) until
+ *     fdrop_remove, and free it only after that call.
+ *   - Ask for background time.  A drop arrives while the Finder is in
+ *     front, so the SIZE resource sets canBackground (finderdrop_app.r).
+ *   - Keep the code that holds fdrop.c loaded while FinderDrop is
+ *     installed, because its trap patches are in it.  A one-segment
+ *     application like this one never unloads it.
  *
- * TWO THINGS AN APPLICATION MUST DO FOR IT:
- *
- *   - be given time in the background.  A drop arrives while the Finder
- *     is in front, so the application's SIZE resource says canBackground
- *     (finderdrop_app.r): MultiFinder then hands it null events, and the
- *     drop is taken at once rather than when the user next switches in;
- *   - keep FinderDrop in memory.  Its trap patches live in this
- *     application's code, so the segment holding fdrop.c is never
- *     unloaded while they are in.  A one-segment application like this
- *     one unloads nothing.
- *
- * This file has globals, because an application has an A5 world.
- * FinderDrop itself does not use it: fdrop.c and fdrop.S are compiled
- * -mpcrel and keep their state in their own code, because the patches run
- * while the FINDER's A5 world is current.  build.sh says how the two are
- * linked into one CODE resource.
+ * An application can only be dropped on while the Finder runs beside it:
+ * under MultiFinder, or on a system with the Drag Manager.  Without
+ * MultiFinder, launching an application quits the Finder, so FinderDrop
+ * installs nothing and the window says so.
  */
 #include <Dialogs.h>
 #include <Events.h>
@@ -78,115 +47,124 @@
 
 #include "fdrop.h"
 
-/* Where the window opens: inside a 512 by 342 screen with room left on
- * both sides, so that icons on the desktop stay in reach of a drag. */
+/* The window: inside a 512 by 342 screen, leaving desktop icons in reach. */
 #define WIN_L  60
 #define WIN_T  60
 #define WIN_W  360
 #define WIN_H  248
-#define LINE_H 11              /* Geneva 9 */
-#define SQ     12              /* the squares along the bottom */
-#define LINE_BYTES 96          /* one line of text, its length byte too */
 
-static WindowPtr      gWin;
-static Boolean        gDragMgr;            /* which door FinderDrop opened */
-static unsigned short gDrops;              /* items received so far */
-static unsigned short gHead;               /* the next line to overwrite */
-static unsigned short gShown;              /* lines holding an item */
-static unsigned char  gLine[8][LINE_BYTES]; /* the last eight, shown */
-#define kShown 8
-static Ptr            gQueue;              /* FinderDrop's, made by us */
-static short          gCap;                /* entries it holds */
+#define LINE_HEIGHT  11         /* Geneva 9 */
+#define SQUARE_SIZE  12         /* the squares along the bottom */
+#define LINE_BYTES   96         /* one line of text, length byte included */
+#define kLines       8          /* how many received items are shown */
 
 /*
- * A queue as large as the heap can spare: a sixteenth of the largest
- * free block, in whole entries, at least one and at most kQueueMost.
- * Asked of the heap rather than fixed, so a bigger machine takes bigger
- * drags.  -DkQueueMost=1 starts it at one entry, which is how a test
- * makes room() do the growing.
+ * The queue's largest size, in entries.  A test builds with
+ * -DkQueueMost=1 so that grow_queue has to do the growing.
  */
 #ifndef kQueueMost
 #define kQueueMost 30000L
 #endif
 
-static short queue_size(void)
-{
-    long room = MaxBlock() / 16 / FDROP_ENTRY_BYTES;
+static WindowPtr      gWindow;
+static Boolean        gUsesDragManager;    /* set once, at install */
+static unsigned short gReceived;           /* items received so far */
 
-    if (room > (long)kQueueMost)
-        room = (long)kQueueMost;
-    return (short)(room < 1 ? 1 : room);
+/* The last kLines items, as text: a ring, gNextLine is overwritten next. */
+static unsigned char  gLines[kLines][LINE_BYTES];
+static unsigned short gNextLine;
+static unsigned short gLineCount;
+
+/* FinderDrop's queue.  We allocate it; FinderDrop fills it. */
+static Ptr            gQueue;
+static short          gQueueCapacity;      /* in entries */
+
+/* ------------------------------------------------------------------ */
+/* The drop queue                                                      */
+/* ------------------------------------------------------------------ */
+
+/*
+ * The first queue's size: a sixteenth of the largest free block, in whole
+ * entries, from 1 to kQueueMost.  Without the Drag Manager this is the
+ * most items one drag can bring; a bigger drag is refused whole.
+ */
+static short initial_queue_capacity(void)
+{
+    long entries = MaxBlock() / 16 / FDROP_ENTRY_BYTES;
+
+    if (entries > (long)kQueueMost)
+        entries = (long)kQueueMost;
+    return (short)(entries < 1 ? 1 : entries);
 }
 
 /*
- * The Drag Manager's door, when a drag needs `needed` entries in all and
- * the queue holds fewer: a bigger one, if the heap has it.  Called from
- * FinderDrop's receive handler, in this application's context, where a
- * NewPtr is fine.  The old queue is freed only once FinderDrop has let go
- * of it.
+ * FinderDrop calls this when a Drag Manager drag needs `needed` entries
+ * and the queue holds fewer.  It runs in this application's context, so
+ * allocating is fine.  Returning false refuses the drag.
  */
-static Boolean room(WindowPtr onto, short needed)
+static Boolean grow_queue(WindowPtr onto, short needed)
 {
     Ptr   bigger = NewPtr((Size)needed * FDROP_ENTRY_BYTES);
     void *old = 0;
 
     if (bigger == 0)
-        return false;                   /* no room: the drag is refused */
-    if (!fdrop_requeue(onto, bigger, needed, &old)) {
+        return false;
+    if (!fdrop_replace_queue(onto, bigger, needed, &old)) {
         DisposePtr(bigger);
         return false;
     }
     if (old != 0)
-        DisposePtr((Ptr)old);
+        DisposePtr((Ptr)old);           /* FinderDrop has let go of it */
     gQueue = bigger;
-    gCap = needed;
+    gQueueCapacity = needed;
     return true;
 }
 
 /* ------------------------------------------------------------------ */
-/* Text                                                                */
+/* Building a line of text                                             */
 /* ------------------------------------------------------------------ */
 
-/* Append to a Pascal string, which is what DrawString wants.  Every
- * string this file builds is LINE_BYTES long, and a longer one is cut
- * short: a name of up to 63 bytes and a volume's of up to 27, with the
- * words beside them, can come to 136. */
-static void put_c(unsigned char *s, char c)
+/*
+ * Each appends to a Pascal string (what DrawString takes) of LINE_BYTES.
+ * Text past the end is dropped: a 63-byte name and a 27-byte volume name
+ * with the words around them do not always fit.
+ */
+static void append_char(unsigned char *s, char c)
 {
     if (s[0] < LINE_BYTES - 1)
         s[++s[0]] = (unsigned char)c;
 }
 
-static void put_text(unsigned char *s, const char *t)
+static void append_cstring(unsigned char *s, const char *text)
 {
-    while (*t)
-        put_c(s, *t++);
+    while (*text)
+        append_char(s, *text++);
 }
 
-static void put_pstr(unsigned char *s, const unsigned char *p)
+static void append_pstring(unsigned char *s, const unsigned char *p)
 {
     short i;
 
     for (i = 1; i <= (short)p[0]; i++)
-        put_c(s, (char)p[i]);
+        append_char(s, (char)p[i]);
 }
 
-static void put_dec(unsigned char *s, long v)
+static void append_number(unsigned char *s, long n)
 {
-    unsigned char num[16];
+    unsigned char digits[16];
 
-    NumToString(v, num);
-    put_pstr(s, num);
+    NumToString(n, digits);
+    append_pstring(s, digits);
 }
 
 #if FDROP_DIAG
-static void put_hex(unsigned char *s, unsigned short v)
+static void append_hex(unsigned char *s, unsigned short n)
 {
-    static const char hx[] = "0123456789ABCDEF";
+    static const char hex[] = "0123456789ABCDEF";
     short i;
 
     for (i = 3; i >= 0; i--)
-        put_c(s, hx[(v >> (4 * i)) & 15]);
+        append_char(s, hex[(n >> (4 * i)) & 15]);
 }
 #endif
 
@@ -195,46 +173,49 @@ static void put_hex(unsigned char *s, unsigned short v)
 /* ------------------------------------------------------------------ */
 
 /*
- * The File Manager's answer, which is the only one a program should
- * believe.  Directory 1 is a disk; directory 0 is an MFS volume, where
- * everything is a file.  Anything else is asked about.
+ * A drop is a volume reference number, a directory ID and a name, like an
+ * FSSpec.  A file or folder comes as its volume, the directory it is in,
+ * and its name.  A disk comes as its volume, directory 1, and the volume's
+ * name.  An item on an MFS volume has directory 0, and is always a file.
+ * For anything else, ask the File Manager.
  */
-static const char *what_is(short vRefNum, long dirID, const unsigned char *name)
+static const char *item_kind(short vRefNum, long dirID,
+                             const unsigned char *name)
 {
-    CInfoPBRec ci;
-    Str63      nm;
+    CInfoPBRec pb;
+    Str63      nameCopy;                /* PBGetCatInfo may write to it */
     short      i;
 
     if (dirID == 1L)
         return "disk";
     if (dirID == 0L)
         return "file";
-    for (i = 0; i <= (short)name[0] && i < (short)sizeof nm; i++)
-        nm[i] = name[i];
-    for (i = 0; i < (short)sizeof ci; i++)
-        ((char *)&ci)[i] = 0;
-    ci.hFileInfo.ioNamePtr = nm;        /* a copy: the call may write it */
-    ci.hFileInfo.ioVRefNum = vRefNum;
-    ci.hFileInfo.ioDirID   = dirID;
-    if (PBGetCatInfoSync(&ci) != noErr)
+    for (i = 0; i <= (short)name[0] && i < (short)sizeof nameCopy; i++)
+        nameCopy[i] = name[i];
+    for (i = 0; i < (short)sizeof pb; i++)
+        ((char *)&pb)[i] = 0;
+    pb.hFileInfo.ioNamePtr = nameCopy;
+    pb.hFileInfo.ioVRefNum = vRefNum;
+    pb.hFileInfo.ioDirID   = dirID;
+    if (PBGetCatInfoSync(&pb) != noErr)
         return "gone";                  /* moved or deleted since */
-    return (ci.hFileInfo.ioFlAttrib & 0x10) ? "folder" : "file";
+    return (pb.hFileInfo.ioFlAttrib & 0x10) ? "folder" : "file";
 }
 
-/* The name of the volume a vRefNum names, for the list. */
-static void volume_name(short vRefNum, unsigned char *out)
+/* The name of a volume, or an empty string. */
+static void volume_name(short vRefNum, unsigned char *name)
 {
     ParamBlockRec pb;
     short i;
 
     for (i = 0; i < (short)sizeof pb; i++)
         ((char *)&pb)[i] = 0;
-    out[0] = 0;
-    pb.volumeParam.ioNamePtr  = out;
+    name[0] = 0;
+    pb.volumeParam.ioNamePtr  = name;
     pb.volumeParam.ioVRefNum  = vRefNum;
     pb.volumeParam.ioVolIndex = 0;
     if (PBGetVInfoSync(&pb) != noErr)
-        out[0] = 0;
+        name[0] = 0;
 }
 
 /* ------------------------------------------------------------------ */
@@ -242,46 +223,44 @@ static void volume_name(short vRefNum, unsigned char *out)
 /* ------------------------------------------------------------------ */
 
 /*
- * Ask until FinderDrop says there is nothing more.  A drag of several
- * icons is several drops, in the order FinderDrop found them: the Drag
- * Manager's order through it, and without one the order the Finder's
- * records lie in its heap.  Neither is promised to be the order the
- * user selected them in, so nothing here depends on the order.  Each
- * one becomes a line: what it is, its name, and where it is.
+ * Take every waiting drop, one item per call.  A drag of several icons
+ * gives several items, in no promised order.  Each item becomes a line:
+ * "file NAME   on VOLUME (vRefNum), directory N".
  */
 static void take_drops(void)
 {
     short         vRefNum;
     long          dirID;
-    unsigned char name[64], vol[32];
-    Boolean       any = false;
+    unsigned char name[64], volume[32];
+    Boolean       gotAny = false;
 
-    while (fdrop_take_drop(gWin, &vRefNum, &dirID, name)) {
-        unsigned char *l = gLine[gHead];
+    /* FinderDrop: one item per call, until it returns false. */
+    while (fdrop_take_drop(gWindow, &vRefNum, &dirID, name)) {
+        unsigned char *line = gLines[gNextLine];
 
-        l[0] = 0;
-        put_text(l, what_is(vRefNum, dirID, name));
-        put_text(l, "  ");
-        put_pstr(l, name);
-        put_text(l, "   on ");
-        volume_name(vRefNum, vol);
-        put_pstr(l, vol);
-        put_text(l, " (");
-        put_dec(l, vRefNum);
-        put_text(l, "), directory ");
-        put_dec(l, dirID);
+        line[0] = 0;
+        append_cstring(line, item_kind(vRefNum, dirID, name));
+        append_cstring(line, "  ");
+        append_pstring(line, name);
+        append_cstring(line, "   on ");
+        volume_name(vRefNum, volume);
+        append_pstring(line, volume);
+        append_cstring(line, " (");
+        append_number(line, vRefNum);
+        append_cstring(line, "), directory ");
+        append_number(line, dirID);
 
-        gHead = (unsigned short)((gHead + 1) % kShown);
-        if (gShown < kShown)
-            gShown++;
-        gDrops++;
-        any = true;
+        gNextLine = (unsigned short)((gNextLine + 1) % kLines);
+        if (gLineCount < kLines)
+            gLineCount++;
+        gReceived++;
+        gotAny = true;
     }
-    if (any) {
-        Rect r = gWin->portRect;
+    if (gotAny) {
+        Rect r = gWindow->portRect;
 
-        SetPort(gWin);
-        InvalRect(&r);                  /* drawn at the next update */
+        SetPort(gWindow);
+        InvalRect(&r);                  /* redrawn at the next update */
     }
 }
 
@@ -289,28 +268,25 @@ static void take_drops(void)
 /* Drawing                                                             */
 /* ------------------------------------------------------------------ */
 
-static void line_at(short row, const unsigned char *s)
+static void draw_line(short row, const unsigned char *s)
 {
-    MoveTo(6, (short)(4 + LINE_H * (row + 1)));
+    MoveTo(6, (short)(4 + LINE_HEIGHT * (row + 1)));
     DrawString(s);
 }
 
 #if FDROP_DIAG
 /*
- * The debugging view: the library's own words, in hex, twelve to a
- * line.  fdrop.h and fdrop.c say what each one holds.  Some change every
- * time anything asks where the mouse is, so it is redrawn on its own as
- * the accessory's is, each line over the last in srcCopy and only the
- * rest of its row erased: from the event loop once a second when a word
- * has changed, so that a photograph of the window is never of words the
- * library no longer holds.
+ * The diagnostic words, in hex, twelve to a line, below the list.
+ * fdrop.h and fdrop.c say what each one holds.  Each line is drawn in
+ * srcCopy and only the rest of its row erased, so a redraw does not
+ * flicker.
  */
 static short gDiag[FDROP_DIAG_WORDS];
 
 static void draw_diag(void)
 {
     unsigned char s[LINE_BYTES];
-    short i, row = (short)(2 + kShown);
+    short i, row = (short)(2 + kLines);
     Point pen;
     Rect r;
 
@@ -321,9 +297,9 @@ static void draw_diag(void)
     s[0] = 0;
     for (i = 0; i <= FDROP_DIAG_WORDS; i++) {
         if (i == FDROP_DIAG_WORDS || (i > 0 && i % 12 == 0)) {
-            line_at(row, s);
+            draw_line(row, s);
             GetPen(&pen);
-            SetRect(&r, pen.h, (short)(pen.v - LINE_H + 2), WIN_W,
+            SetRect(&r, pen.h, (short)(pen.v - LINE_HEIGHT + 2), WIN_W,
                     (short)(pen.v + 2));
             EraseRect(&r);
             row++;
@@ -331,131 +307,141 @@ static void draw_diag(void)
             if (i == FDROP_DIAG_WORDS)
                 break;
         }
-        put_hex(s, (unsigned short)gDiag[i]);
-        put_c(s, ' ');
+        append_hex(s, (unsigned short)gDiag[i]);
+        append_char(s, ' ');
     }
     TextMode(srcOr);
 }
 
-/* Once a second at most: redrawn if any word moved since it was drawn. */
+/*
+ * Some words change whenever anything asks where the mouse is, so they
+ * are redrawn on their own: at most once a second, and only if one
+ * changed, so the window never shows stale values.
+ */
 static void refresh_diag(void)
 {
-    static long last;
+    static long lastCheck;
     short now[FDROP_DIAG_WORDS], i;
-    GrafPtr save;
+    GrafPtr savedPort;
 
-    if (TickCount() - last < 60L)
+    if (TickCount() - lastCheck < 60L)
         return;
-    last = TickCount();
+    lastCheck = TickCount();
     fdrop_diag(now);
     for (i = 0; i < FDROP_DIAG_WORDS; i++)
         if (now[i] != gDiag[i])
             break;
     if (i == FDROP_DIAG_WORDS)
         return;
-    GetPort(&save);
-    SetPort(gWin);
+    GetPort(&savedPort);
+    SetPort(gWindow);
     draw_diag();
-    SetPort(save);
+    SetPort(savedPort);
 }
 #endif
 
-static void draw(void)
+static void draw_window(void)
 {
     unsigned char s[LINE_BYTES];
     Rect r;
     short i, row = 0;
 
-    r = gWin->portRect;
+    r = gWindow->portRect;
     EraseRect(&r);
     TextFont(3);                        /* Geneva */
     TextSize(9);
 
+    /* The status line: how drops arrive, and how many have. */
     s[0] = 0;
-    if (gDragMgr)
-        put_text(s, "Through the Drag Manager.  ");
-    else if (fdrop_can_drop(gWin))      /* the library's answer: a Finder
-                                           beside this host to follow */
-        put_text(s, "Following the Finder's drag.  ");
+    if (gUsesDragManager)
+        append_cstring(s, "Through the Drag Manager.  ");
+    else if (fdrop_can_drop(gWindow))
+        append_cstring(s, "Following the Finder's drag.  ");
     else
-        put_text(s, "No Finder to drag from: run this under MultiFinder.  ");
-    put_text(s, "Received: ");
-    put_dec(s, gDrops);
-    put_text(s, ", room for ");
-    put_dec(s, (unsigned short)gCap);
-    line_at(row++, s);
+        append_cstring(s,
+            "No Finder to drag from: run this under MultiFinder.  ");
+    append_cstring(s, "Received: ");
+    append_number(s, gReceived);
+    append_cstring(s, ", room for ");
+    append_number(s, (unsigned short)gQueueCapacity);
+    draw_line(row++, s);
     row++;
 
-    /* The most recent kShown items, oldest first. */
-    for (i = 0; i < (short)gShown; i++) {
-        short k = (short)((gHead + kShown - gShown + i) % kShown);
-        line_at(row++, gLine[k]);
+    /* The last kLines items, oldest first. */
+    for (i = 0; i < (short)gLineCount; i++) {
+        short k = (short)((gNextLine + kLines - gLineCount + i) % kLines);
+        draw_line(row++, gLines[k]);
     }
 
 #if FDROP_DIAG
     draw_diag();
 #endif
 
-    /* One black square per item along the bottom, so a test harness can
-     * count them off a screenshot without reading any text. */
-    for (i = 0; i < (short)gDrops && 4 + (SQ + 4) * (i + 1) < WIN_W; i++) {
-        SetRect(&r, (short)(4 + (SQ + 4) * i), (short)(WIN_H - SQ - 4),
-                (short)(4 + (SQ + 4) * i + SQ), (short)(WIN_H - 4));
+    /* One black square per item along the bottom: a test harness counts
+     * them in a screenshot. */
+    for (i = 0; i < (short)gReceived
+                && 4 + (SQUARE_SIZE + 4) * (i + 1) < WIN_W; i++) {
+        SetRect(&r, (short)(4 + (SQUARE_SIZE + 4) * i),
+                (short)(WIN_H - SQUARE_SIZE - 4),
+                (short)(4 + (SQUARE_SIZE + 4) * i + SQUARE_SIZE),
+                (short)(WIN_H - 4));
         PaintRect(&r);
     }
 }
 
 /* ------------------------------------------------------------------ */
-/* The application                                                     */
+/* Menus                                                               */
 /* ------------------------------------------------------------------ */
 
 /*
- * Not part of using FinderDrop: an Apple menu and a File menu, so that
- * desk accessories can be opened from this application, which under
- * MultiFinder is how an accessory comes to live in this application's
- * layer (Option held), and Quit.
+ * Ordinary Mac code, nothing to do with FinderDrop: an Apple menu, so
+ * desk accessories can be opened from this application, and File > Quit.
  */
-#define kAppleID  128
-#define kFileID   129
-static MenuHandle gApple;
+#define kAppleMenuID  128
+#define kFileMenuID   129
+static MenuHandle gAppleMenu;
 
-static void menus(void)
+static void setup_menus(void)
 {
-    MenuHandle file;
+    MenuHandle fileMenu;
 
-    gApple = NewMenu(kAppleID, "\p\024");
-    AppendResMenu(gApple, 'DRVR');
-    InsertMenu(gApple, 0);
-    file = NewMenu(kFileID, "\pFile");
-    AppendMenu(file, "\pQuit/Q");
-    InsertMenu(file, 0);
+    gAppleMenu = NewMenu(kAppleMenuID, "\p\024");    /* the apple */
+    AppendResMenu(gAppleMenu, 'DRVR');
+    InsertMenu(gAppleMenu, 0);
+    fileMenu = NewMenu(kFileMenuID, "\pFile");
+    AppendMenu(fileMenu, "\pQuit/Q");
+    InsertMenu(fileMenu, 0);
     DrawMenuBar();
 }
 
-/* A menu choice; true when it is Quit. */
-static Boolean chosen(long choice)
+/* Carry out a menu choice.  Returns true for Quit. */
+static Boolean do_menu_command(long choice)
 {
-    short id = (short)(choice >> 16), item = (short)choice;
+    short menuID = (short)(choice >> 16), item = (short)choice;
     Boolean quit = false;
 
-    if (id == kAppleID) {
+    if (menuID == kAppleMenuID) {
         Str255 name;
-        GrafPtr save;
+        GrafPtr savedPort;
 
-        GetPort(&save);
-        GetMenuItemText(gApple, item, name);
+        GetPort(&savedPort);
+        GetMenuItemText(gAppleMenu, item, name);
         OpenDeskAcc(name);
-        SetPort(save);
-    } else if (id == kFileID && item == 1) {
+        SetPort(savedPort);
+    } else if (menuID == kFileMenuID && item == 1) {
         quit = true;
     }
     HiliteMenu(0);
     return quit;
 }
 
+/* ------------------------------------------------------------------ */
+/* main                                                                */
+/* ------------------------------------------------------------------ */
+
 int main(void)
 {
-    EventRecord ev;
+    EventRecord event;
     Rect        r;
     Boolean     quit = false;
 
@@ -466,62 +452,65 @@ int main(void)
     TEInit();
     InitDialogs(0);
     InitCursor();
-    menus();
+    setup_menus();
 
     SetRect(&r, WIN_L, WIN_T, WIN_L + WIN_W, WIN_T + WIN_H);
-    gWin = NewWindow(0, &r, "\pFinderDrop: drop files, folders or disks",
-                     true, noGrowDocProc, (WindowPtr)-1L, true, 0);
-    SetPort(gWin);
+    gWindow = NewWindow(0, &r, "\pFinderDrop: drop files, folders or disks",
+                        true, noGrowDocProc, (WindowPtr)-1L, true, 0);
+    SetPort(gWindow);
 
-    /* FinderDrop: once there is a window for drops to land on. */
-    gDragMgr = fdrop_have_drag_manager();
-    gCap = queue_size();
-    gQueue = NewPtr((Size)gCap * FDROP_ENTRY_BYTES);
+    /* FinderDrop: install it on the window, with a queue we allocate.
+     * With no memory the capacity is 0 and every drag is refused. */
+    gUsesDragManager = fdrop_have_drag_manager();
+    gQueueCapacity = initial_queue_capacity();
+    gQueue = NewPtr((Size)gQueueCapacity * FDROP_ENTRY_BYTES);
     if (gQueue == 0)
-        gCap = 0;                       /* every drag refused, nothing worse */
-    fdrop_install(gWin, gQueue, gCap, room);
+        gQueueCapacity = 0;
+    fdrop_install(gWindow, gQueue, gQueueCapacity, grow_queue);
 
     /*
-     * GetNextEvent and SystemTask rather than WaitNextEvent: every System
-     * has them, and MultiFinder gives a canBackground application its
-     * background null events through them as well.
+     * GetNextEvent and SystemTask, which every System has.  Under
+     * MultiFinder a canBackground application gets null events through
+     * them while in the background too.
      */
     while (!quit) {
         SystemTask();
-        if (GetNextEvent(everyEvent, &ev)) {
-            switch (ev.what) {
+        if (GetNextEvent(everyEvent, &event)) {
+            switch (event.what) {
             case mouseDown: {
                 WindowPtr w;
-                short part = FindWindow(ev.where, &w);
+                short part = FindWindow(event.where, &w);
 
                 if (part == inMenuBar)
-                    quit = chosen(MenuSelect(ev.where));
-                else if (part == inGoAway && w == gWin
-                    && TrackGoAway(gWin, ev.where))
+                    quit = do_menu_command(MenuSelect(event.where));
+                else if (part == inGoAway && w == gWindow
+                         && TrackGoAway(gWindow, event.where))
                     quit = true;        /* the close box quits */
-                else if (part == inDrag && w == gWin)
-                    DragWindow(w, ev.where, &qd.screenBits.bounds);
+                else if (part == inDrag && w == gWindow)
+                    DragWindow(w, event.where, &qd.screenBits.bounds);
                 else if (part == inContent && w != FrontWindow())
                     SelectWindow(w);
                 else if (part == inSysWindow)
-                    SystemClick(&ev, w);
+                    SystemClick(&event, w);
                 break;
             }
             case updateEvt:
-                if ((WindowPtr)ev.message == gWin) {
-                    BeginUpdate(gWin);
-                    draw();
-                    EndUpdate(gWin);
+                if ((WindowPtr)event.message == gWindow) {
+                    BeginUpdate(gWindow);
+                    draw_window();
+                    EndUpdate(gWindow);
                 }
                 break;
             case keyDown:
-                if (ev.modifiers & cmdKey)
-                    quit = chosen(MenuKey((char)(ev.message & charCodeMask)));
+                if (event.modifiers & cmdKey)
+                    quit = do_menu_command(
+                        MenuKey((char)(event.message & charCodeMask)));
                 break;
             }
         }
-        /* FinderDrop's time, then the items: every pass, null event or
-         * not, so a drop is taken while the Finder is in front. */
+
+        /* FinderDrop: on every pass, event or not, so a drop is taken
+         * even while the Finder is in front. */
         fdrop_idle();
         take_drops();
 #if FDROP_DIAG
@@ -529,8 +518,9 @@ int main(void)
 #endif
     }
 
-    fdrop_remove(gWin);                 /* before the code goes away */
+    /* FinderDrop: remove it before quitting, then free the queue. */
+    fdrop_remove(gWindow);
     if (gQueue != 0)
-        DisposePtr(gQueue);             /* and the queue after it */
+        DisposePtr(gQueue);
     return 0;
 }

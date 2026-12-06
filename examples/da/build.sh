@@ -6,21 +6,23 @@
 #
 #   sh examples/da/build.sh [-DFDROP_DIAG=1]
 #
-# gives build/examples/da/FinderDrop.drvr, the DRVR resource to put in a
-# System file, and FinderDrop.bin, that resource in a Font/DA Mover
-# suitcase as a MacBinary file, which is what a Macintosh installs.
-# -DFDROP_DIAG=1 is the debugging build: the window shows the library's
-# diagnostic words too.  Any -D goes to BOTH halves of the
-# library, which must agree.
+# Builds, in build/examples/da:
+#   FinderDrop.drvr  the bare DRVR resource
+#   FinderDrop.bin   the same in a Font/DA Mover suitcase, as MacBinary,
+#                    which is what a Macintosh installs
 #
-# A desk accessory is a code resource: loaded wherever the heap had room,
-# never relocated, no A5 world.  So everything is compiled -mpcrel and
-# freestanding, the result is linked twice at two addresses and the two
-# images compared (an absolute address would differ), and .data and .bss
-# must be empty (a global would need an A5 world).
+# -DFDROP_DIAG=1 makes the window show the library's diagnostic words.
+# Any -D goes to both halves of the library (fdrop.c and fdrop.S), which
+# must agree.  OUT=dir and RETRO68=toolchain override the defaults.
+#
+# A desk accessory is a code resource: loaded anywhere, never relocated,
+# with no A5 world.  So everything is compiled -mpcrel, and two checks
+# follow the link: the code is linked at two addresses and the images
+# must be identical (no absolute address), and .data and .bss must be
+# empty (no globals).
 set -e
 HERE=$(cd "$(dirname "$0")" && pwd)
-LIB=$(cd "$HERE/../.." && pwd)            # where fdrop.c, .S and .h are
+LIB=$(cd "$HERE/../.." && pwd)            # fdrop.c, fdrop.S, fdrop.h
 T=${RETRO68:-/opt/Retro68-build/toolchain}
 CC=$T/bin/m68k-apple-macos-gcc
 LD=$T/bin/m68k-apple-macos-ld
@@ -42,7 +44,7 @@ $CC $FLAGS -o "$OUT/fdrop.o" "$LIB/fdrop.c"
 $CC -c -m68000 -I"$HERE" -I"$LIB" $DEFS -o "$OUT/fdrop_asm.o" "$LIB/fdrop.S"
 $CC -c -m68000 -o "$OUT/da_header.o" "$HERE/da_header.S"
 
-# The header first (da.ld places it by name), then the library.
+# da.ld puts the header first, then the library.
 OBJS="$OUT/da_header.o $OUT/fdrop_asm.o $OUT/fdrop.o $OUT/finderdrop_da.o $OUT/runtime.o"
 $LD -T "$HERE/da.ld" --defsym DA_BASE=0 --gc-sections $OBJS -o "$OUT/da_at_0.elf"
 $LD -T "$HERE/da.ld" --defsym DA_BASE=0x40000 --gc-sections $OBJS -o "$OUT/da_at_40000.elf"

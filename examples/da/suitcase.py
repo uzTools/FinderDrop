@@ -3,17 +3,15 @@
 # Copyright (C) 2026 by the FinderDrop authors (LICENSE).
 """Wrap the desk accessory's DRVR in a Font/DA Mover suitcase.
 
-build.sh makes FinderDrop.drvr, the bare DRVR resource, which no Macintosh
-can install as it is.  What Font/DA Mover opens is a suitcase: a file of
-type 'DFIL', creator 'DMOV', whose resource fork holds the DRVR, named
-with the NUL byte in front that every desk accessory's name has.  This
-writes one, as a MacBinary II file, so that it can be copied to a disk
-with its resource fork and its type intact.
+Font/DA Mover installs a desk accessory from a suitcase: a file of type
+'DFIL', creator 'DMOV', whose resource fork holds the DRVR, named with a
+NUL byte in front.  This writes one as a MacBinary II file, so it can be
+copied to a Macintosh with its resource fork and type intact.
 
-    suitcase.py FinderDrop.drvr "FinderDrop.bin" [file name] [DA name]
+    suitcase.py FinderDrop.drvr FinderDrop.bin [file name] [DA name]
 
-The DRVR goes in as ID 12, purgeable; Font/DA Mover gives it whatever ID
-is free when it is installed.  Python's standard library only.
+The DRVR goes in as ID 12, purgeable; Font/DA Mover renumbers it on
+install.  Standard library only.
 """
 import struct
 import sys
@@ -22,11 +20,16 @@ import time
 
 def resource_fork(rtype, rid, name, attrs, data):
     """A resource fork holding one resource."""
-    body = struct.pack(">I", len(data)) + data
-    names = bytes([len(name)]) + name
+    body = struct.pack(">I", len(data)) + data      # length, then the data
+    names = bytes([len(name)]) + name               # the name list
+    # Type list: one type (count - 1 = 0), one resource of it, whose
+    # reference list starts 2 + 8 bytes into the type list.
     type_list = struct.pack(">H", 0) + rtype + struct.pack(">HH", 0, 2 + 8)
+    # Reference: ID, name offset 0, attributes, data offset 0, handle.
     ref = struct.pack(">hH", rid, 0) + bytes([attrs]) + b"\0\0\0" + b"\0" * 4
     map_body = type_list + ref
+    # Map: header copy, next-map handle, file ref, attributes, then the
+    # offsets of the type list (28) and of the name list.
     map_ = (b"\0" * 16 + b"\0" * 4 + b"\0" * 2 + struct.pack(">H", 0)
             + struct.pack(">HH", 28, 28 + len(map_body)) + map_body + names)
     data_off = 256
@@ -47,6 +50,7 @@ def crc16(b):
 
 
 def macbinary(fname, ftype, creator, data_fork, rsrc_fork):
+    """A MacBinary II file: a 128-byte header, then each fork padded to 128."""
     h = bytearray(128)
     n = fname.encode("mac_roman")
     h[1] = len(n)

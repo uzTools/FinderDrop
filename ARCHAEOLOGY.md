@@ -1,28 +1,31 @@
-# Archaeology of the drag library
+# FinderDrop archaeology
 
-The run that measured a number, the approach that was tried and
-abandoned, the failure that forced a line to exist — what used to sit
-inside a function, pushed out so the function reads. Keyed by function.
-Nothing here is load-bearing: if an entry contradicts the code, the code
-is right and the entry is stale.
+The runs that measured a number, and the approaches tried and dropped,
+moved out of the code so the functions read cleanly. Entries are keyed
+by function, including functions that no longer exist. Nothing here is
+needed to use or change the library; where an entry contradicts the
+code, the code is right.
 
 ---
 
 ## fdrop.c
 
-### `fdrop_track` is 39% of the file and splitting it up costs bytes
+### `fdrop_track`: why it was not split up
 
-The question that leads here is "can the sender be made smaller", and
-`fdrop_track` is what a symbol listing points at: 2282 bytes of a 5828-byte
-object, more than three times the next function. It reads as one
-enormous routine badly in need of breaking up.
+`fdrop_track` belonged to the earlier sender, which took the mouse from
+the Finder (`PARKED.md`). It is gone, but the measurements explain why
+the code is shaped as it is and where `FDROP_DIAG_STACK` came from.
 
-**It is already six routines.** `-Os` inlines every static with one call
-site, and `fdrop_track` has six of them. Rebuilt with
-`-fno-inline-functions-called-once` it falls to **1684** and `file_at`
-(312) and `folder_from_record` (310) reappear as symbols of their own —
-so the folder walk and the heap sweep were being read as tracking-loop
-bloat.
+Asked whether the sender could be made smaller, a symbol listing pointed
+at `fdrop_track`: 2282 bytes of a 5828-byte object, 39% of the file and
+more than three times the next function.
+
+It was already six routines. `-Os` inlines every static function with
+one call site, and `fdrop_track` had six. Built with
+`-fno-inline-functions-called-once` it fell to 1684 bytes, and
+`file_at` (312) and `folder_from_record` (310) reappeared as separate
+symbols. The folder walk and the heap sweep had been counted as part of
+the tracking loop.
 
 Measured on the object, `-Os -mpcrel`, text only:
 
@@ -33,41 +36,41 @@ Measured on the object, `-Os -mpcrel`, text only:
 | `-fno-inline` | 6496 (+668) |
 | `-fconserve-stack` | 6066 (+238) |
 
-So the obvious move is measurably the wrong one, and the compiler was
-right. What is actually available inside the function is about 100
-bytes: nine of the eleven `FDROP_STEP` writes, which cost 82 across the
-whole file and are the only report of where a refused gesture stopped in
-a shipping build, and one of the three loops over `nMark`, of which only
-the offset pass can fold — the other two are the comment at
-"InvertRect rather than a framed rectangle", where every mark must come
-off before any goes back on.
+So splitting it cost bytes, and the compiler's choice was right. About
+100 bytes could have been saved inside the function:
 
-**What the exercise did turn up is a stack number, not a size one.**
-`fdrop_track` opens `linkw %fp,#-912` and `folder_of` adds 388, so a press
-costs about 1332 bytes — of the FINDER's stack, since this runs inside a
-trap patch. Two documents said otherwise and were corrected in the same
-commit: `fdrop.h` put the drag path's share at "about 290
-bytes" of the panel's stack, which is `mark[]` and `carry[]` added up on
-the wrong stack, and `PARKED.md` said a rebuild of the System 7
-sender spends system heap, which had already been measured not to be
-so.
+- nine of the eleven `FDROP_STEP` writes, which cost 82 bytes across the
+  file but were the only report, in a shipping build, of where a refused
+  gesture stopped;
+- one of the three loops over `nMark`. Only the offset pass could be
+  folded; the other two had to stay separate because every mark had to
+  come off before any went back on (the comment at "InvertRect rather
+  than a framed rectangle").
 
-Un-inlining does not rescue the stack either, which is why it was not
-done: `fdrop_track` falls to 660 but `folder_from_record` takes a 400-byte
-frame of its own, so the peak only moves from about 1332 to about 1092 —
-240 bytes for 140 bytes of code and a shape the compiler had got right.
+### The stack figure that came out of it
 
-The move that would help is putting `mark[]` and `carry[]` in the static
-blob `fdrop.S` already owns, and it costs about 292 bytes of the host
-control panel's addressing margin, which stood at 1036.
-**That is why `FDROP_STK` exists and why nothing was moved**: buying
-down an unmeasured risk with a quarter of a scarce measured resource is
-the wrong way round, and a stack question gets answered by measuring a
-machine rather than by reasoning.
+`fdrop_track` opened with `linkw %fp,#-912` and `folder_of` added 388,
+so a press cost about 1332 bytes of the Finder's stack, since it ran
+inside a trap patch. Two documents had this wrong and were corrected in
+the same commit: `fdrop.h` put the drag path's share at about 290 bytes
+of the host's stack (the sizes of `mark[]` and `carry[]`, added up on
+the wrong stack), and `PARKED.md` said a rebuild of the System 7 sender
+would spend system heap, which had already been measured not to be so.
 
-And the machine answered: about 31 KB under the Finder at a press on System
-4.1 and 6.0.8, so the 1332 is four per cent and the 912 was never the
-number to be alarmed by. The alarm came from reading it against 3639,
-which is a control panel's stack under its own window on 7.0.1 and not
-this stack at all — **two figures in the same units, about different
-things**, which is the shape of the mistake worth remembering here.
+Un-inlining would not have helped the stack either. `fdrop_track` fell
+to a 660-byte frame, but `folder_from_record` took a 400-byte frame of
+its own, so the peak only moved from about 1332 to about 1092 bytes: 240
+bytes saved for 140 bytes of code.
+
+Moving `mark[]` and `carry[]` into the static block `fdrop.S` owns would
+have helped, at the cost of about 292 bytes of the host control panel's
+addressing margin, which stood at 1036. Spending a quarter of a scarce,
+measured resource on an unmeasured risk was the wrong way round, so
+nothing was moved and the stack probe (now `FDROP_DIAG_STACK`) was
+written instead.
+
+The machine's answer was about 31 KB free under the Finder at a press,
+on System 4.1 and 6.0.8, so 1332 bytes was about four per cent. The
+alarm had come from comparing 912 with 3639, which is a control panel's
+own stack under its window on System 7.0.1 and a different stack
+altogether: two figures in the same units about different things.
