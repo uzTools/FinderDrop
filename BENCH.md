@@ -68,11 +68,11 @@ set serves the two machines.
     with `Inside` in it, and `Views` with `Alpha` and `Beta` overlapping
     by half an icon and `Gamma`. The volume is named for its System.
   - `FinderDrop MFS` (400K, MFS): `Alpha`, `Beta`, `Gamma`, `Delta` and
-    `Eps`, for Walk 4. It does not start a machine.
+    `Eps`, for Walk 3. It does not start a machine.
   - `FinderDrop App.bin` and `FinderDrop control panel.bin`, MacBinary,
     for the LC475 and the iMac, which do not need a floppy.
 - [ ] **Unlock the MFS floppy too.** Locked, the Finder dims New Folder
-      on it, which Walk 4 needs; every drop still works.
+      on it, which Walk 3 needs; every drop still works.
 - [ ] **MultiFinder** is on the 4.3, 6.0.3 and 6.0.8 floppies, not
       chosen: Set Startup in the Special menu chooses it, and the floppy
       remembers.
@@ -116,38 +116,23 @@ If a drop is refused that should have been taken, photograph the hex
 words: the fifth is a hundred times the drags recognised plus the step
 it stopped at, and 97 means nothing was selected in that window.
 
-## Walk 1 — the Plus, 6.0.3
+## Walk 1 — the Plus, 4.3
 
-Start from `FinderDrop System 6.0.3`.
-
-- [ ] **V1 to V8.**
-- [ ] **T1 on the accessory.**
-- [ ] **Choose MultiFinder** with Set Startup, restart, and **V1 to V3**
-      again.
-- [ ] **A quick drag onto the accessory, under MultiFinder.** Open
-      `FinderDrop App`, choose FinderDrop from ITS Apple menu, put the
-      accessory's window just beside `DragTwo` on the desktop, click a
-      Finder window, and drag `DragTwo` straight onto the accessory,
-      fast. Expect one line; three times, closing and reopening the
-      accessory before each.
-
-## Walk 2 — the Plus, 4.3
-
-Start from `FinderDrop System 4.3`: as Walk 1.
+Start from `FinderDrop System 4.3`.
 
 - [ ] **V1 to V8.**
 - [ ] **T1 on the accessory.**
 - [ ] **Choose MultiFinder** with Set Startup, restart, and **V1 to V3**
       again.
 
-## Walk 3 — the Plus, 4.1
+## Walk 2 — the Plus, 4.1
 
 Start from `FinderDrop System 4.1`, which has no MultiFinder.
 
 - [ ] **V1 to V8.**
 - [ ] **T1 on the accessory.**
 
-## Walk 4 — the SE/30, 6.0.8 with MultiFinder, and an MFS floppy
+## Walk 3 — the SE/30, 6.0.8 with MultiFinder, and an MFS floppy
 
 Start from the `FinderDrop System 6.0.8` floppy, with MultiFinder
 chosen by Set Startup, and choose FinderDrop from the Apple menu. An MFS volume
@@ -183,7 +168,7 @@ is not a result; a refusal of a drop is.
       desktop first, while the startup disk is in. Expect two lines:
       the startup disk's in directory 2, the floppy's in directory 0.
 
-## Walk 5 — the iMac G3, Mac OS 9
+## Walk 4 — the iMac G3, Mac OS 9
 
 - [ ] **Decode `FinderDrop App.bin` and `FinderDrop control panel.bin`
       with StuffIt Expander, the control panel into the Control Panels

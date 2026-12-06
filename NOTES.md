@@ -5122,3 +5122,20 @@ MultiFinder from the bench floppy at 38a9cbd: the quick drag of
 `DragTwo` from beside the example application's window onto it, the
 application quit and reopened before each, taken every time.
 
+
+## The 6.0.3 walk on the Plus: every view, the title bar, and MultiFinder
+
+*Run on the real Plus from the bench floppy `FinderDrop System 6.0.3`
+(the fix of 38a9cbd in it), reported 2026-12-06 as "all done and
+good", which is every step as `BENCH.md` predicted:*
+
+| System | what | result |
+|---|---|---|
+| 6.0.3, no MultiFinder | the accessory: V1 to V8 (by Name, Small Icon and Icon; one and two files; the overlap; off the desktop; a rubber band; a Shift-press) | the six drops taken, the rubber band and the Shift-press nothing |
+| 6.0.3, no MultiFinder | a file released on a strip of the accessory's title bar (T1) | nothing listed, the file back in its window |
+| 6.0.3, MultiFinder | the accessory: V1 to V3 | taken |
+| 6.0.3, MultiFinder | the accessory opened from the example application's Apple menu, beside `DragTwo` on the desktop, a Finder window clicked, `DragTwo` dragged straight onto it fast; three times, the accessory closed and reopened before each | taken every time |
+
+The last row is the fix of the entry above in the other host: the
+first drag after the host opens, from right beside it, in a layer that
+is not the Finder's.
