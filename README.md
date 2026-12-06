@@ -372,6 +372,13 @@ smallest complete use of the library in its form, commented to be read,
 and each a debugger when built `-DFDROP_DIAG=1`.
 `examples/README.md` is the index.
 
+**Built, in `mac/`**, as MacBinary files for StuffIt Expander: `FinderDrop
+desk accessory.bin` (a Font/DA Mover suitcase), `FinderDrop control
+panel.bin` and `FinderDrop App.bin`, the diagnostic builds. They are
+rebuilt and committed by GitHub Actions at every push to `main`
+(`.github/workflows/examples.yml`), so they are always the code beside
+them.
+
 ## Licence
 
 **0BSD**, `LICENSE`: use, copy, modify and distribute for any

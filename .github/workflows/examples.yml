@@ -1,0 +1,59 @@
+# Builds the three example programs, diagnostic builds, at every push to
+# main and commits them to mac/, so a Macintosh can fetch them without
+# building anything.  A push that changes only mac/ does not build again.
+name: Build the examples
+
+on:
+  push:
+    branches: [main]
+    paths-ignore: ['mac/**']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: examples
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    container: ghcr.io/autc04/retro68:latest
+    steps:
+      - name: Tools the build needs besides Retro68
+        run: |
+          if ! command -v git >/dev/null || ! command -v python3 >/dev/null; then
+            apt-get update && apt-get install -y --no-install-recommends git python3 ca-certificates
+          fi
+
+      - uses: actions/checkout@v4
+
+      - name: Build the desk accessory, the control panel and the application
+        run: |
+          gcc=$(find / -path '*/toolchain/bin/m68k-apple-macos-gcc' -type f 2>/dev/null | head -1)
+          test -n "$gcc" || { echo "no Retro68 m68k toolchain in the image" >&2; exit 1; }
+          export RETRO68=$(dirname "$(dirname "$gcc")")
+          echo "Retro68 toolchain: $RETRO68"
+          for ex in da cdev app; do
+            sh examples/$ex/build.sh -DFDROP_DIAG=1
+          done
+          mkdir -p mac
+          cp build/examples/da/FinderDrop.bin     "mac/FinderDrop desk accessory.bin"
+          cp build/examples/cdev/FinderDrop.bin   "mac/FinderDrop control panel.bin"
+          cp build/examples/app/FinderDropApp.bin "mac/FinderDrop App.bin"
+          ls -l mac
+
+      - name: Commit them to mac/
+        run: |
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898583+github-actions[bot]@users.noreply.github.com"
+          git add mac
+          if git diff --cached --quiet; then
+            echo "mac/ is already these bytes"
+            exit 0
+          fi
+          git commit -m "mac/: the examples built at ${GITHUB_SHA%"${GITHUB_SHA#???????}"}"
+          git pull --rebase origin main
+          git push origin HEAD:main
