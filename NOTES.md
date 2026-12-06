@@ -5209,3 +5209,18 @@ MFS` in the second drive, a file out of its window, taken ("file Alpha
 on FinderDrop MFS (-2), directory 0"); and the regression set, 4.1 and
 4.3 with the accessory and 6.0.8 under MultiFinder with the
 application, a fast drag and an ordinary one each, all taken.
+
+## The SE/30 walk: 6.0.8 under MultiFinder, and the MFS floppy
+
+*Run on the real SE/30 from the bench floppies rebuilt with the fix of
+the entry above (6b29d71's code), reported 2026-12-06 as "now works
+fine": every step as `BENCH.md` predicted.* Under MultiFinder, with
+one floppy drive and the two disks swapped as the Finder asked: a
+release on the accessory's title bar refused and one in its content
+taken; then from `FinderDrop MFS` a file and two files out of its
+window, a file put in a new folder and the folder dragged, the file out
+of the folder's window, a file off the desktop, the floppy's own icon,
+the Trash holding a thrown-away file, a dimmed file after Command-E,
+and a startup-disk file with a floppy file off the desktop together.
+The first MFS drops taken under MultiFinder on a real machine, and the
+fix of the entry above confirmed there.

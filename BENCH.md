@@ -67,73 +67,14 @@ set serves the two machines.
     files: `DragMe`, `DragTwo`, one with a 31-character name, `Folder`
     with `Inside` in it, and `Views` with `Alpha` and `Beta` overlapping
     by half an icon and `Gamma`. The volume is named for its System.
-  - `FinderDrop MFS` (400K, MFS): `Alpha`, `Beta`, `Gamma`, `Delta` and
-    `Eps`, for Walk 1. It does not start a machine.
   - `FinderDrop App.bin` and `FinderDrop control panel.bin`, MacBinary,
     for the LC475 and the iMac, which do not need a floppy.
-- [ ] **Unlock the MFS floppy too.** Locked, the Finder dims New Folder
-      on it, which Walk 1 needs; every drop still works.
-- [ ] **MultiFinder** is on the 4.3, 6.0.3 and 6.0.8 floppies, not
-      chosen: Set Startup in the Special menu chooses it, and the floppy
-      remembers.
 - [ ] **If the accessory bombs the moment it opens, every time,** write
       that floppy again before believing anything else: on the Plus, one
       damaged copy did exactly that and the next was fine (`NOTES.md`,
       the entry on bench Session 2).
 
-## The step list the walks use
-
-**The title-bar steps,** on whichever window the walk names. Arrange
-`Views` so that it covers part of that window and leaves a strip of its
-title bar showing:
-
-- **T1. Drag `Alpha` and let go on that strip of title bar.** Expect
-  nothing listed, and `Alpha` back in `Views`, not on the desktop.
-- **T2. Drag it again and let go in the window's content.** Expect one
-  line.
-
-If a drop is refused that should have been taken, photograph the hex
-words: the fifth is a hundred times the drags recognised plus the step
-it stopped at, and 97 means nothing was selected in that window.
-
-## Walk 1 — the SE/30, 6.0.8 with MultiFinder, and an MFS floppy
-
-Start from the `FinderDrop System 6.0.8` floppy, with MultiFinder
-chosen by Set Startup, and choose FinderDrop from the Apple menu. An MFS volume
-has no directories, so every file arrives in directory 0. With one
-drive the two floppies share it, and the Finder asks for each by name
-as it needs it: put in the one it names, as often as it asks. Asking
-is not a result; a refusal of a drop is.
-
-- [ ] **Put `DragMe` on the desktop**, for the last step, while the
-      startup disk is in.
-- [ ] **T1 and T2 on the accessory,** before the swap.
-- [ ] **Eject the startup disk** (select its icon, Eject in the File
-      menu) **and put in `FinderDrop MFS`.** Open its window: `Alpha` to
-      `Eps`.
-- [ ] **Drag one file out of its window.** Expect "file NAME on DISK
-      (−2), directory 0" (the number is the volume's and may differ).
-- [ ] **Select two files, drag both.** Expect two lines, directory 0.
-- [ ] **New Folder in the floppy's window, drag a file into it, then
-      drag the folder.** Expect one line naming the FILE, directory 0:
-      an MFS folder exists only in the Finder, so it arrives as the
-      files in it.
-- [ ] **Open the folder, drag the file out of the folder's window.**
-      Expect the same line again.
-- [ ] **Put a file of the floppy on the desktop, drag it from there.**
-      Expect one line, directory 0.
-- [ ] **Drag the floppy's own icon.** Expect "disk NAME on NAME,
-      directory 1".
-- [ ] **Throw a file of the floppy away (do not empty the Trash), then
-      drag the Trash.** Expect that file, directory 0, and nothing else.
-- [ ] **Command-E with the floppy's window in front, then drag a dimmed
-      file.** Expect one line naming it, directory 0, and no "Please
-      insert the disk".
-- [ ] **A file of the startup disk and a file of the floppy, both on
-      the desktop, selected together and dragged.** Expect two lines:
-      the startup disk's in directory 2, the floppy's in directory 0.
-
-## Walk 2 — the iMac G3, Mac OS 9
+## Walk 1 — the iMac G3, Mac OS 9
 
 - [ ] **Decode `FinderDrop App.bin` and `FinderDrop control panel.bin`
       with StuffIt Expander, the control panel into the Control Panels
