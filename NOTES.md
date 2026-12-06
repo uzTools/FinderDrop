@@ -5162,3 +5162,50 @@ The last three rows are the first runs of the ROM route
 row is the rule of the entry on folders and disks; the bench step had
 predicted a refusal from the older 1.1g entry, which that rule
 superseded.
+
+## Under MultiFinder a disk's record may be in the system heap
+
+*Found 2026-12-06 from a bench photograph of the real SE/30, 6.0.8
+under MultiFinder, the diagnostic accessory, the bench floppy
+`FinderDrop MFS`: every drag out of the floppy's window refused, the
+fifth word `0128`, step 96 (`kStepFolderUnnamed`). Reproduced on an
+emulated Plus at 1 MB with the same floppy in the second drive.*
+
+The window's refCon is the handle of its disk's or folder's record,
+and `rec_by_handle` found the record by walking the Finder's heap
+(TheZone). For this floppy under MultiFinder the disk's record was not
+there: a RAM snapshot with its window open showed the five files'
+records in the Finder's heap, each with its container `$01E2EC`, and
+that handle's block in the SYSTEM heap (SysZone `$1400`, the block's
+header naming the handle as `$1CEEC` from it), relocatable, 113 bytes,
+ending at the name "FinderDrop MFS" exactly as a record in the Finder's
+heap does. The walk never met it, so the drag was refused before any
+file was looked at; a diagnostic added at step 96 (`kDgRefTest` 1, no
+record) said so before the snapshot did.
+
+| floppy in the second drive, 6.0.8 | single Finder | MultiFinder |
+|---|---|---|
+| the bench `FinderDrop MFS` (its Desktop written by a 6.0.8 Finder when it was built) | taken | refused, step 96 |
+| a fresh MFS floppy of the same name, no Desktop file | | taken; the disk's record in the Finder's heap |
+| a fresh MFS floppy named `Floppy` | | taken |
+
+Why the Finder put that one record in the system heap is not known:
+what was measured is where it was, not what chose it. It was not the
+name, and the Session 7 run of the same floppy under the single Finder
+took every drop.
+
+**The fix** (`zone_rec`, `rec_by_handle`). The record is looked up by
+its handle instead of found by a walk: the handle's master pointer and
+block resolved in the Finder's heap, then in the system heap, with the
+checks `rec_of` always made -- the block relocatable, of a size that
+fits its zone, and its header naming the handle back -- and the block
+ending at a name as every record does. A value that is not a record's
+handle in either heap cannot pass. `rec_of` is the same reading,
+confined to the Finder's heap, for the callers that walk folders.
+
+*The runs with the fix*, on an emulated Plus at 1 MB from the bench
+floppies rebuilt with it: 6.0.8 under MultiFinder with `FinderDrop
+MFS` in the second drive, a file out of its window, taken ("file Alpha
+on FinderDrop MFS (-2), directory 0"); and the regression set, 4.1 and
+4.3 with the accessory and 6.0.8 under MultiFinder with the
+application, a fast drag and an ordinary one each, all taken.

@@ -1861,17 +1861,17 @@ static short mfs_take(const unsigned char *d, short k, short base, short *n,
 
 /*
  * The record a handle names, with its logical size, or 0 if `h` is not
- * the handle of a relocatable block in this heap.  This is blk_next's
+ * the handle of a relocatable block in heap zone `z`.  This is blk_next's
  * reading of a block header run backwards, checked to come back to the
  * same place: the master pointer is in the heap, its block is in the
  * heap, relocatable and of a size that fits, and that block's header
  * names `h` as its handle.  A value that is not a live handle cannot
  * pass all of that.  24-bit addresses only, as everywhere in the sender.
  */
-static const unsigned char *rec_of(long h, long *logical)
+static const unsigned char *zone_rec(const Zone *z, long h, long *logical)
 {
-    const unsigned char *lo = rec_first();
-    const unsigned char *end = heap_end();
+    const unsigned char *lo = (const unsigned char *)&z->heapData;
+    const unsigned char *end = (const unsigned char *)z->bkLim;
     const unsigned char *mp = (const unsigned char *)h;
     const unsigned char *p;
     long size;
@@ -1892,10 +1892,16 @@ static const unsigned char *rec_of(long h, long *logical)
         return 0;
     size = blob_long(p) & 0x00FFFFFFL;
     if ((p[0] & 0xC0) != 0x80 || size < 8L || size > (long)(end - p)
-        || (long)heap_start() + blob_long(p + 4) != h)
+        || (long)z + blob_long(p + 4) != h)
         return 0;
     *logical = size - 8L - (long)(p[0] & 0x0F);
     return p + 8;
+}
+
+/* The same, in the Finder's own heap. */
+static const unsigned char *rec_of(long h, long *logical)
+{
+    return zone_rec(*(Zone **)0x02AAL, h, logical);
 }
 
 /*
@@ -2281,18 +2287,25 @@ static short mfs_item(const unsigned char *nm, long h, short vol,
     return mfs_take(d, kRecName, base, n, room);
 }
 
-/* The record whose handle this is, or 0. */
+/*
+ * The record whose handle this is, or 0.  Looked up by the handle rather
+ * than found by walking the Finder's heap, because the record need not be
+ * there: under MultiFinder the Finder may keep a disk's record in the
+ * system heap (NOTES.md, the entry on a disk's record in the system
+ * heap).  Either way the block must point back at the handle and end at
+ * a name, as every record found by the walk does.
+ */
 static const unsigned char *rec_by_handle(long want)
 {
-    const unsigned char *at = rec_first();
-    const unsigned char *nm;
-    long h;
+    const unsigned char *d;
+    long logical;
 
-    while ((nm = rec_next(&at, &h)) != 0) {
-        if (h == want)
-            return nm;
-    }
-    return 0;
+    d = zone_rec(*(Zone **)0x02AAL, want, &logical);         /* TheZone */
+    if (d == 0)
+        d = zone_rec(*(Zone **)0x02A6L, want, &logical);     /* SysZone */
+    if (d == 0 || !name_ends(d, logical, kRecName))
+        return 0;
+    return d + kRecName;
 }
 
 /*
@@ -2388,6 +2401,20 @@ static short resolve_drag(void)
         cn = rec_by_handle(cont);
         if (cn == 0 || !same_pstr(cn, (const unsigned char *)*w->titleHandle)
             || (dirID = container_dir(cn, &vol)) == 0) {
+#if FDROP_DIAG
+            /* Which of the three: no record (1), the title (2), the
+               record (3); and the record's name, parent, volume, kind,
+               and what the volume's VCB says it is. */
+            DG(kDgRefTest, cn == 0 ? 1
+               : !same_pstr(cn, (const unsigned char *)*w->titleHandle) ? 2 : 3);
+            if (cn != 0) {
+                DG(kDgRefName, (short)(((unsigned short)cn[1] << 8) | cn[2]));
+                DG(kDgRefParent, (short)(blob_long(cn + kRecParent) & 0xFFFFL));
+                DG(kDgRefVol, rec_word(cn + kRecVol));
+                DG(kDgFolder, rec_word(cn - kRecName + kItemKind));
+                DG(kDgVolume, (short)vcb_vol(rec_word(cn + kRecVol), vn));
+            }
+#endif
             return kStepFolderUnnamed;
         }
     }
