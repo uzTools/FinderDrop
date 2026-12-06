@@ -67,17 +67,12 @@ set serves the two machines.
     files: `DragMe`, `DragTwo`, one with a 31-character name, `Folder`
     with `Inside` in it, and `Views` with `Alpha` and `Beta` overlapping
     by half an icon and `Gamma`. The volume is named for its System.
-  - `FinderDrop System 1.1`, `2.0` and `3.2` (400K, MFS). Each STARTS
-    the Plus from Apple's own System and Finder for it (2.0's is Finder
-    4.1), with the accessory in the System file and `DragMe` and
-    `DragTwo`, for Walk 3. Single-sided, so Disk Copy writes them as
-    400K disks.
   - `FinderDrop MFS` (400K, MFS): `Alpha`, `Beta`, `Gamma`, `Delta` and
-    `Eps`, for Walk 4. It does not start a machine.
+    `Eps`, for Walk 1. It does not start a machine.
   - `FinderDrop App.bin` and `FinderDrop control panel.bin`, MacBinary,
     for the LC475 and the iMac, which do not need a floppy.
 - [ ] **Unlock the MFS floppy too.** Locked, the Finder dims New Folder
-      on it, which Walk 4 needs; every drop still works.
+      on it, which Walk 1 needs; every drop still works.
 - [ ] **MultiFinder** is on the 4.3, 6.0.3 and 6.0.8 floppies, not
       chosen: Set Startup in the Special menu chooses it, and the floppy
       remembers.
@@ -86,27 +81,7 @@ set serves the two machines.
       damaged copy did exactly that and the next was fine (`NOTES.md`,
       the entry on bench Session 2).
 
-## The two step lists the walks use
-
-**The view steps.** Choose FinderDrop from the Apple menu, then open
-`Views`:
-
-- **V1. View by Name. Drag `Alpha` onto the accessory.** Expect one
-  line naming it.
-- **V2. Select `Alpha` and `Beta` (Shift-click), drag both.** Expect
-  two lines.
-- **V3. View by Small Icon. Drag `Gamma` by its name.** Expect one line.
-- **V4. View by Icon. Drag `Gamma` by the name under its icon.** Expect
-  one line.
-- **V5. Click empty space, then drag from where `Alpha` and `Beta`
-  overlap.** Expect one line, naming whichever of the two the Finder
-  highlights.
-- **V6. Drag `DragMe` off the desktop.** Expect one line.
-- **V7. Press empty space in `Views` and drag a rubber band out over
-  the accessory, let go.** Expect nothing listed.
-- **V8. Select `Alpha` and `Beta`, hold Shift, press `Alpha` and drag
-  onto the accessory.** Expect nothing listed: the Finder deselects it
-  and does not drag.
+## The step list the walks use
 
 **The title-bar steps,** on whichever window the walk names. Arrange
 `Views` so that it covers part of that window and leaves a strip of its
@@ -121,45 +96,7 @@ If a drop is refused that should have been taken, photograph the hex
 words: the fifth is a hundred times the drags recognised plus the step
 it stopped at, and 97 means nothing was selected in that window.
 
-## Walk 1 — the Plus, 4.3
-
-Start from `FinderDrop System 4.3`.
-
-- [ ] **V1 to V8.**
-- [ ] **T1 on the accessory.**
-- [ ] **Choose MultiFinder** with Set Startup, restart, and **V1 to V3**
-      again.
-
-## Walk 2 — the Plus, 4.1
-
-Start from `FinderDrop System 4.1`, which has no MultiFinder.
-
-- [ ] **V1 to V8.**
-- [ ] **T1 on the accessory.**
-
-## Walk 3 — the Plus, Systems 1.1, 2.0 and 3.2
-
-The Finders that drag through the ROM's `DragTheRgn` rather than a
-routine of their own: a path of the library that only emulated
-machines have run, the Plus's ROM among them. Each floppy starts the
-machine, and its window shows `DragMe`, `DragTwo`, the System and the
-Finder. For each of the three, choose FinderDrop from the Apple menu
-and move its window down and right, clear of the disk's window:
-
-- [ ] **A file out of the window.** Drag `DragMe` onto the accessory.
-      Expect "file DragMe on FinderDrop 1.1 (-1), directory 0", the
-      volume named for its System (an MFS volume has no directories).
-- [ ] **Two files.** Select `DragMe`, Shift-click `DragTwo`, drag both.
-      Expect two lines.
-- [ ] **A file off the desktop.** Drag `DragTwo` out of the window onto
-      the desktop, then from there onto the accessory. Expect one line.
-- [ ] **The disk's icon.** Drag it onto the accessory. Expect "disk
-      FinderDrop 1.1 ..., directory 1".
-- [ ] **On 1.1 only: the file on the desktop and the disk, selected
-      together and dragged.** Expect nothing listed: a selection holding
-      a disk is refused whole.
-
-## Walk 4 — the SE/30, 6.0.8 with MultiFinder, and an MFS floppy
+## Walk 1 — the SE/30, 6.0.8 with MultiFinder, and an MFS floppy
 
 Start from the `FinderDrop System 6.0.8` floppy, with MultiFinder
 chosen by Set Startup, and choose FinderDrop from the Apple menu. An MFS volume
@@ -195,7 +132,7 @@ is not a result; a refusal of a drop is.
       desktop first, while the startup disk is in. Expect two lines:
       the startup disk's in directory 2, the floppy's in directory 0.
 
-## Walk 5 — the iMac G3, Mac OS 9
+## Walk 2 — the iMac G3, Mac OS 9
 
 - [ ] **Decode `FinderDrop App.bin` and `FinderDrop control panel.bin`
       with StuffIt Expander, the control panel into the Control Panels

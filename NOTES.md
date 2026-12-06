@@ -1330,7 +1330,7 @@ harness that spawned it, Yama allowing only an ancestor to read it.
 `FDROP_DIAG` adds `dg53` to `dg59` (what install did) and `dg60` to
 `dg71` (`_GetMouse` call sites and counts).
 
-### On Finder 1.1g's desktop the press finds the desktop, and a disk selected with a file refuses it
+### On Finder 1.1g's desktop the press finds the desktop, and the disk's record is in the desktop's container
 
 *Found and built on:* System 1.1, Finder 1.1g, on an emulated Macintosh
 128K (64K ROM, 128 KB) and a 512Ke (Plus ROM); 2026-10-22, with the
@@ -1358,7 +1358,10 @@ file number. *The folder word is not the test*, though 1.1g writes −2
 there: Finder 5.1 leaves it 0 for a file on its desktop (the entry on
 System 3.0).
 
-**A disk selected with the file refuses the drag whole** (step 67). The
+*Superseded 2026-10-23 by the entry on folders and disks: a disk is
+handed over now, so a file and the disk arrive together. What follows
+is what the first build did.* **A disk selected with the file refused
+the drag whole** (step 67). The
 disk's record is in the desktop's container too and is no file record —
 it does not end at a name — and its +0x0B went from `0x80` to `0x82`
 when it was shift-clicked, the same selected bit. Selected and not a
@@ -5139,3 +5142,23 @@ good", which is every step as `BENCH.md` predicted:*
 The last row is the fix of the entry above in the other host: the
 first drag after the host opens, from right beside it, in a layer that
 is not the Finder's.
+
+## Walks on the Plus: 4.3, 4.1, and the ROM route under 1.1, 2.0 and 3.2
+
+*Run on the real Plus from the bench floppies, reported 2026-12-06 as
+"all clear": `FinderDrop System 4.3` and `4.1` at 95dc9a6's
+library, and the 400K MFS floppies `FinderDrop System 1.1`, `2.0`
+(Finder 4.1) and `3.2` at the same library, built 2026-12-06.*
+
+| System | what | result |
+|---|---|---|
+| 4.3 | V1 to V8, T1; then MultiFinder, V1 to V3 | as predicted |
+| 4.1 | V1 to V8, T1 | as predicted |
+| 1.1, 2.0, 3.2 | a file out of the window; two files; a file off the desktop; the disk's icon | each taken |
+| 1.1 | the file on the desktop and the disk, selected together | both handed over |
+
+The last three rows are the first runs of the ROM route
+(`DragTheRgn`, the Finders up to 5.3) on a real Macintosh. The last
+row is the rule of the entry on folders and disks; the bench step had
+predicted a refusal from the older 1.1g entry, which that rule
+superseded.
