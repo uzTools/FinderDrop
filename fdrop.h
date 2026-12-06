@@ -26,9 +26,10 @@
 #ifndef FDROP_H
 #define FDROP_H
 
-/* The version: a string, and major * 100 + minor as a number. */
-#define FDROP_VERSION     "0.1"
-#define FDROP_VERSION_NUM 1
+/* The version: a string, and major * 10000 + minor * 100 + fix as a
+   number, which still orders after 0.1's 1. */
+#define FDROP_VERSION     "0.1.1"
+#define FDROP_VERSION_NUM 101
 
 /*
  * One queued drop.  Defined here, outside the C declarations, so that

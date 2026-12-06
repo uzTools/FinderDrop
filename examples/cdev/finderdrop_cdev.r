@@ -101,8 +101,8 @@ resource 'BNDL' (128, purgeable) {
     }
 };
 
-/* Version 0.1; keep in step with FDROP_VERSION in fdrop.h. */
+/* Version 0.1.1; keep in step with FDROP_VERSION in fdrop.h. */
 data 'vers' (1) {
-    $"0010 8000 0000 03302E31"                      /* 0.1, release */
-    $"0E46696E64657244726F7020302E31"              /* "FinderDrop 0.1" */
+    $"0011 8000 0000 05302E312E31"                  /* 0.1.1, release */
+    $"1046696E64657244726F7020302E312E31"          /* "FinderDrop 0.1.1" */
 };
