@@ -4937,19 +4937,6 @@ disk file with a floppy file off the desktop together. The first time,
 New Folder was dimmed: the floppy's write-protect tab was closed, and
 nothing else; unlocked, the folder steps went as predicted.
 
-*Not explained yet, and not this session's:* started from the same
-floppy and left at the desktop with nothing opened, the Plus put up
-"Sorry, a system error occurred. coprocessor not installed" (a line-F
-exception) after about half an hour, with no sound from the floppy
-drive before it. Nothing of the library runs unless a host is opened:
-the control panel has no startup code, and the accessory is inert in
-the System file. On an emulated Plus the same floppy, and Apple's own
-6.0.8 disk with the same three files taken off, sat idle far longer
-than that with no bomb. Not pursued: the control run on the real
-Plus was dropped. The maintainer's own account, 2026-12-06: the
-Plus's RAM had been fiddly, which would explain it; not confirmed, and
-it has not happened since.
-
 ## Session 8 on the Plus, 6.0.8: the views
 
 *Run 2026-11-27 on the real Plus at 1 MB, started from the bench floppy
