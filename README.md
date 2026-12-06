@@ -112,15 +112,22 @@ there, so the table does not say it cannot.
 
 ## How far it has been tested
 
-Almost everything was run on emulated Macintoshes, not real ones.
+Everything was run on emulated Macintoshes first, and then on real
+ones.
 
-- **Receiver:** emulated System 7.5.3, Mac OS 8.1 and 9.2.2, and a real
-  LC475 under System 7.6.1.
+- **Receiver:** emulated System 7.5.3, Mac OS 8.1 and 9.2.2; a real
+  LC475 under System 7.6.1, and a real iMac G3 under Mac OS 9.
 - **Sender:** every System from 1.1 to 6.0.8 except 4.0, on an emulated
   128K, 512K, 512Ke and Plus, with and without MultiFinder. On real
-  machines, all three examples: a Plus under 6.0.8 and under 4.0, and an
-  SE/30 under 6.0.8 and 6.0.3, including MFS floppies, folders, disks,
-  the desktop, the Trash, ejected disks and an AppleShare volume.
+  machines, all three examples: a Plus under Systems 1.1, 2.0, 3.2,
+  4.0, 4.1, 4.3, 6.0.3 and 6.0.8, the last three also under
+  MultiFinder; and an SE/30 under 6.0.3 and 6.0.8, with and without
+  MultiFinder. Between them: every view of a window, the desktop,
+  folders, disks, the Trash, MFS floppies, ejected disks and an
+  AppleShare volume.
+- **Never on real hardware:** a 128K or 512K (the 64K ROM), a Plus with
+  an accelerator below System 6.0.5, and a colour Macintosh under
+  System 6.
 
 Known limit: a file just taken, pressed again within the double-click
 time, is opened by the Finder (`OPEN_ITEMS.md`); a short pause
