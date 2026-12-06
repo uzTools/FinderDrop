@@ -4946,7 +4946,9 @@ the control panel has no startup code, and the accessory is inert in
 the System file. On an emulated Plus the same floppy, and Apple's own
 6.0.8 disk with the same three files taken off, sat idle far longer
 than that with no bomb. Not pursued: the control run on the real
-Plus was dropped.
+Plus was dropped. The maintainer's own account, 2026-12-06: the
+Plus's RAM had been fiddly, which would explain it; not confirmed, and
+it has not happened since.
 
 ## Session 8 on the Plus, 6.0.8: the views
 
