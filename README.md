@@ -133,13 +133,13 @@ avoids it.
 
 Oldest first; the last row is where the receiver takes over.
 
-| Finder | System | how its drag is followed | run, emulated |
+| Finder | System | how its drag is followed | run |
 |---|---|---|---|
-| 1.1g, 1.1, 4.1 | 1.1, 2.0 | from the ROM's drag routine, which these Finders call | all, on the 64K ROM and the Plus ROM |
-| 5.0 to 5.3 | 2.1 to 3.2 | the same, with these Finders' own record layout | all, on both ROMs |
-| 5.4 to 6.1.8 | 3.3 to 6.0.8 | from the Finder's own drag routine, recognised by its code | all, 6.0.8L on an emulated Classic; System 4.0 on a real Plus only |
+| 1.1g, 1.1, 4.1 | 1.1, 2.0 | from the ROM's drag routine, which these Finders call | all emulated, on the 64K ROM and the Plus ROM; 1.1 and 2.0 on a real Plus |
+| 5.0 to 5.3 | 2.1 to 3.2 | the same, with these Finders' own record layout | all emulated, on both ROMs; 3.2 on a real Plus |
+| 5.4 to 6.1.8 | 3.3 to 6.0.8 | from the Finder's own drag routine, recognised by its code | all emulated but 4.0, whose disk freezes there, and 6.0.8L on an emulated Classic; 4.0, 4.1, 4.3, 6.0.3 and 6.0.8 on a real Plus; 6.0.3 and 6.0.8 on a real SE/30 |
 | 7.0 to 7.1 | 7.0 to 7.1 | only with Apple's Drag and Drop extension, through the Drag Manager (below) | |
-| 7.5 and later | 7.5 to Mac OS 9.2.2 | not by the sender: the receiver takes the drop through the Drag Manager | 7.5.3, 8.1, 9.2.2, and a real LC475 under 7.6.1 |
+| 7.5 and later | 7.5 to Mac OS 9.2.2 | not by the sender: the receiver takes the drop through the Drag Manager | 7.5.3, 8.1, 9.2.2 emulated; a real LC475 under 7.6.1 and a real iMac G3 under Mac OS 9 |
 
 - **Finders up to 5.3** call the ROM's drag routine, which is checked
   byte for byte before use; on the Plus ROM, Systems 3.0 to 3.2 put a

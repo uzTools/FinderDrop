@@ -5224,3 +5224,14 @@ the Trash holding a thrown-away file, a dimmed file after Command-E,
 and a startup-disk file with a floppy file off the desktop together.
 The first MFS drops taken under MultiFinder on a real machine, and the
 fix of the entry above confirmed there.
+
+## The iMac walk: Mac OS 9, through the Drag Manager
+
+*Run on a real iMac G3 under Mac OS 9, the example application and the
+example control panel (6b29d71's code, the diagnostic build) decoded
+from the share; reported 2026-12-06 as "cleared".* For each, a file let
+go in the content was listed under "Through the Drag Manager", and one
+let go on the title bar was not, the icon going back. The first run of
+the library's 68K code under a PowerPC's emulator on a real machine.
+With it every walk of `BENCH.md` has been run; what is left there is
+for machines not to hand.

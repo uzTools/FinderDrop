@@ -74,16 +74,6 @@ set serves the two machines.
       damaged copy did exactly that and the next was fine (`NOTES.md`,
       the entry on bench Session 2).
 
-## Walk 1 — the iMac G3, Mac OS 9
-
-- [ ] **Decode `FinderDrop App.bin` and `FinderDrop control panel.bin`
-      with StuffIt Expander, the control panel into the Control Panels
-      folder. For each: a file into its content, then one let go on its
-      title bar.** Expect one line, "Through the Drag Manager" above it;
-      then nothing more, and the icon going back. This is the 68K code
-      under the PowerPC's emulator,
-      which only an emulated machine has run.
-
 ## If one is ever to hand
 
 Each of these would be a first, and none is needed before the library
