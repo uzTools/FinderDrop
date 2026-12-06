@@ -105,6 +105,8 @@ drive the two floppies share it, and the Finder asks for each by name
 as it needs it: put in the one it names, as often as it asks. Asking
 is not a result; a refusal of a drop is.
 
+- [ ] **Put `DragMe` on the desktop**, for the last step, while the
+      startup disk is in.
 - [ ] **T1 and T2 on the accessory,** before the swap.
 - [ ] **Eject the startup disk** (select its icon, Eject in the File
       menu) **and put in `FinderDrop MFS`.** Open its window: `Alpha` to
@@ -128,8 +130,7 @@ is not a result; a refusal of a drop is.
       file.** Expect one line naming it, directory 0, and no "Please
       insert the disk".
 - [ ] **A file of the startup disk and a file of the floppy, both on
-      the desktop, selected together and dragged.** Put `DragMe` on the
-      desktop first, while the startup disk is in. Expect two lines:
+      the desktop, selected together and dragged.** Expect two lines:
       the startup disk's in directory 2, the floppy's in directory 0.
 
 ## Walk 2 — the iMac G3, Mac OS 9
